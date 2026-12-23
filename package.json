@@ -1,0 +1,63 @@
+{
+  "name": "sec-node",
+  "description": "Compile, sign, and load password-encrypted ESM artifacts in Node.js and browsers",
+  "files": [
+    "packages/**",
+    "examples/**",
+    "scripts/serve-example.js",
+    "sec.config.js",
+    "LICENSE",
+    "README.md",
+    "DOCS.md",
+    "docs/**"
+  ],
+  "exports": {
+    ".": {
+      "browser": "./packages/sec-browser/index.js",
+      "node": "./packages/sec-management/index.js",
+      "default": "./packages/sec-management/index.js"
+    },
+    "./browser": "./packages/sec-browser/index.js",
+    "./compiler": "./packages/sec-compiler/compiler.js",
+    "./parser": "./packages/sec-compiler/parser.js",
+    "./management": "./packages/sec-management/index.js",
+    "./runtime": "./packages/sec-management/index.js"
+  },
+  "main": "./packages/sec-management/index.js",
+  "browser": "./packages/sec-browser/index.js",
+  "version": "1.0.0-dev",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=20.6.0"
+  },
+  "bin": {
+    "sec-node": "./packages/sec-compiler/cli.js",
+    "sec": "./packages/sec-compiler/cli.js"
+  },
+  "scripts": {
+    "test": "node --test",
+    "validate": "npm test && npm run sec:check",
+    "prepublishOnly": "npm run validate",
+    "example:browser": "node scripts/serve-example.js",
+    "sec:watch": "node packages/sec-compiler/cli.js watch",
+    "sec:doctor": "node packages/sec-compiler/cli.js doctor",
+    "sec:init": "node packages/sec-compiler/cli.js init",
+    "sec:build": "node packages/sec-compiler/cli.js build --all",
+    "sec:check": "node packages/sec-compiler/cli.js check",
+    "sec:parse": "node packages/sec-compiler/cli.js parse",
+    "sec:verify": "node packages/sec-compiler/cli.js verify",
+    "sec:exec": "node packages/sec-compiler/cli.js exec",
+    "sec:run": "node packages/sec-compiler/cli.js run"
+  },
+  "dependencies": {
+    "acorn": "^8.15.0"
+  },
+  "keywords": [
+    "encrypted-javascript",
+    "esm",
+    "node",
+    "browser",
+    "compiler"
+  ]
+}

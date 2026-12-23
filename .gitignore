@@ -1,0 +1,8 @@
+node_modules/
+dist/
+
+# Ignore signing key directories and standalone PEM/SSH key files everywhere.
+**/keys/
+*.pem
+*.key
+*.p8

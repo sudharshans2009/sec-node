@@ -1,0 +1,16 @@
+{
+  "name": "sec-calculator-demo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "sec:init": "node ../../packages/sec-compiler/cli.js init",
+    "sec:check": "node ../../packages/sec-compiler/cli.js check",
+    "sec:build": "node ../../packages/sec-compiler/cli.js build --all",
+    "start": "node node.js",
+    "sec:parse": "node ../../packages/sec-compiler/cli.js parse",
+    "sec:verify": "node ../../packages/sec-compiler/cli.js verify",
+    "sec:exec": "node ../../packages/sec-compiler/cli.js exec",
+    "sec:watch": "sec-node watch",
+    "sec:doctor": "sec-node doctor"
+  }
+}

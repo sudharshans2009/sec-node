@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#10172a">
+    <title>Security Enabled Code Calculator Demo</title>
+    <link rel="stylesheet" href="./style.css">
+    <script type="importmap">
+      {
+        "imports": {
+          "sec-node/browser": "../../packages/sec-browser/index.js",
+          "acorn": "../../node_modules/acorn/dist/acorn.mjs"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="page-header">
+        <p class="eyebrow">SEC · SECURITY ENABLED CODE</p>
+        <h1>Calculator</h1>
+        <p>Sign in as the demo root user to add, subtract, multiply, or divide.</p>
+      </header>
+
+      <section id="login-panel" class="panel login-panel">
+        <h2>Sign in</h2>
+        <form id="login-form">
+          <label for="username">Username</label>
+          <input id="username" name="username" value="root" autocomplete="username" required>
+
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required>
+
+          <button type="submit">Sign in</button>
+          <p id="login-error" class="message error" role="alert"></p>
+        </form>
+        <p class="demo-notice">Demo credentials: root / demo-password. This client-side password is public and is not suitable for real authentication.</p>
+      </section>
+
+      <section id="calculator-panel" class="panel" hidden>
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">SIGNED IN</p>
+            <h2>Welcome, <span id="signed-in-user">root</span></h2>
+          </div>
+          <button id="sign-out" class="secondary" type="button">Sign out</button>
+        </div>
+
+        <form id="calculator-form">
+          <div class="number-fields">
+            <div>
+              <label for="first-number">First number</label>
+              <input id="first-number" name="first" type="number" step="any" inputmode="decimal" required>
+            </div>
+            <div>
+              <label for="second-number">Second number</label>
+              <input id="second-number" name="second" type="number" step="any" inputmode="decimal" required>
+            </div>
+          </div>
+
+          <label for="operation">Operation</label>
+          <select id="operation" name="operation">
+            <option value="add">Add (+)</option>
+            <option value="subtract">Subtract (-)</option>
+            <option value="multiply">Multiply (×)</option>
+            <option value="divide">Divide (÷)</option>
+          </select>
+
+          <button type="submit">Calculate</button>
+          <p id="calculation-error" class="message error" role="alert"></p>
+        </form>
+
+        <section class="result-box" aria-live="polite">
+          <p class="eyebrow">RESULT</p>
+          <output id="result">Enter two numbers to begin</output>
+        </section>
+
+        <section class="history-section">
+          <div class="panel-heading">
+            <h3>Recent calculations</h3>
+            <button id="clear-history" class="text-button" type="button">Clear</button>
+          </div>
+          <ol id="history" class="history-list"></ol>
+        </section>
+      </section>
+    </main>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
