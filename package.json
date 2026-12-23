@@ -3,9 +3,6 @@
   "description": "Compile, sign, and load password-encrypted ESM artifacts in Node.js and browsers",
   "files": [
     "packages/**",
-    "examples/**",
-    "scripts/serve-example.js",
-    "sec.config.js",
     "LICENSE",
     "README.md",
     "DOCS.md",

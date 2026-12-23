@@ -1,0 +1,14 @@
+# Repository-only content
+examples/
+tests/
+scripts/
+sec.config.js
+sec.config.mjs
+.gitignore
+
+# Local signing material and generated artifacts
+**/keys/
+*.pem
+*.key
+*.p8
+*.sec.bin
