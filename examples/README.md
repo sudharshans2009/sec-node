@@ -1,5 +1,9 @@
 # Examples
 
+See the [user guide](../docs/USER_GUIDE.md) for the common build/runtime model
+and [security guide](../docs/SECURITY.md) before adapting demo credentials or
+keys for an application. Every key/password in these examples is disposable.
+
 ## Calculator demo
 
 See [calculator-demo](./calculator-demo/README.md) for the browser UI and
@@ -40,7 +44,8 @@ demo password; do not use it for real projects.
 
 [multiuser-demo](./multiuser-demo/README.md) compiles one artifact with separate
 `viewer`, `editor`, and `admin` operation grants, then runs each identity through
-an isolated Node runtime.
+separate Node runtimes. This demonstrates policy selection, not user
+authentication; the example supplies each identity directly.
 
 ## Compiler integrations
 

@@ -4,11 +4,11 @@
 
 ```sh
 npm ci
-npm test
-npm run sec:check
+npm run check
 ```
 
-The repository is already ESM (`"type": "module"`).
+The repository is already ESM (`"type": "module"`). The root package requires
+Node.js 20.6 or newer.
 
 ## Test suite
 
@@ -32,13 +32,38 @@ and removes them after each test.
 ## Validation
 
 ```sh
+npm run check
 npm run validate
+npm run test:coverage
+npm run check:package
 ```
 
-This runs tests and `sec:check`. `npm run sec:check` validates the example source
-and sidecar configured by `sec.config.js`.
+`npm run check` runs ESLint, Prettier validation, the Node test suite,
+`sec:check`, and the packed-package consumer smoke test. `npm run validate` is
+the publishing alias for this full check. `npm run test:coverage` runs the tests
+with Node's experimental built-in coverage reporter.
+
+`npm run check:package` creates an npm tarball in a temporary directory,
+installs it into a clean consumer project, imports the public runtime/compiler
+entry points, exercises CLI initialization, and checks that public declaration
+files are present. The temporary directory is removed after the check.
+
+`npm run sec:check` validates the example source and sidecar configured by
+`sec.config.js`; it does not build artifacts.
 
 `npm publish` also runs `npm run validate` through `prepublishOnly`.
+
+## Continuous integration
+
+The CI test job runs `npm run check` on Node.js 20, 22, and 24. A separate
+integration job generates ephemeral Ed25519 keys and builds the multiuser,
+TypeScript, and Vite examples on Node.js 22; it runs the Node examples and
+produces the Vite production bundle. These keys and example passwords are
+disposable test values, not production secrets.
+
+Before changing SEC2 fields or signing behavior, run the full checks and update
+both runtime implementations, parser validation, format documentation, and
+tests together.
 
 ## API documentation
 
@@ -47,6 +72,10 @@ return values, and important errors. Keep the corresponding public declarations
 in `types/` documented as well; those declarations provide TypeScript editor
 hover text. Update both implementation and declaration docs when changing a
 public API.
+
+When a public API changes, also review `docs/API.md`, the examples, and package
+exports/types. Keep user-facing limitations aligned with behavior: in
+particular, SEC does not provide sandboxing or browser-side secrecy.
 
 ## Browser demo
 

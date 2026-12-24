@@ -148,7 +148,7 @@ export function resolveSigningKeyPaths(config, root = process.cwd()) {
  * @param {{ source: string, metadata: object, exports: string[], policy: object }} compiled
  * @param {{ password: string, privateKeyPem: string, publicKeyPem: string, publisher?: string }} [options]
  * @returns {Uint8Array} Complete SEC2 binary artifact.
- * @throws {Error} If credentials or signing keys are invalid.
+ * @throws {Error|TypeError} If credentials or the matching Ed25519 signing keys are invalid.
  */
 export function encryptAndSign(
   compiled,
@@ -159,6 +159,23 @@ export function encryptAndSign(
   }
   if (!privateKeyPem || !publicKeyPem) {
     throw new Error("Signing private and public keys are required");
+  }
+
+  const privateKey = crypto.createPrivateKey(privateKeyPem);
+  const publicKey = crypto.createPublicKey(publicKeyPem);
+  if (
+    privateKey.asymmetricKeyType !== "ed25519" ||
+    publicKey.asymmetricKeyType !== "ed25519"
+  ) {
+    throw new Error("SEC signing keys must be Ed25519");
+  }
+  const derivedPublicKey = crypto.createPublicKey(privateKey);
+  if (
+    !derivedPublicKey
+      .export({ type: "spki", format: "der" })
+      .equals(publicKey.export({ type: "spki", format: "der" }))
+  ) {
+    throw new Error("SEC signing public and private keys do not match");
   }
 
   const salt = crypto.randomBytes(16);
@@ -196,16 +213,6 @@ export function encryptAndSign(
 
   const signedPayload = canonicalSecJson(signedEnvelope(artifact));
   const integrity = sha256(signedPayload);
-  const privateKey = crypto.createPrivateKey(privateKeyPem);
-  const publicKey = crypto.createPublicKey(publicKeyPem);
-  const derivedPublicKey = crypto.createPublicKey(privateKey);
-  if (
-    !derivedPublicKey
-      .export({ type: "spki", format: "der" })
-      .equals(publicKey.export({ type: "spki", format: "der" }))
-  ) {
-    throw new Error("SEC signing public and private keys do not match");
-  }
   const signature = crypto
     .sign(null, Buffer.from(signedPayload), privateKey)
     .toString("base64");

@@ -69,12 +69,11 @@ export interface RuntimeOptions {
 }
 
 /** Async operation facade returned by `SecRuntime.import()`. */
-export interface SecModule {
+export interface SecModule<ReadyResult = void> {
   /** Verifies and prepares the artifact without invoking an operation. */
-  ready(): Promise<void>;
+  ready(): Promise<ReadyResult>;
   /** An authorized exported operation, returning a promise for its result. */
-  [operation: string]:
-    ((...args: unknown[]) => Promise<unknown>) | (() => Promise<void>);
+  [operation: string]: (...args: unknown[]) => Promise<unknown>;
 }
 
 /** Isolated SEC runtime interface. */
@@ -82,7 +81,7 @@ export interface SecRuntime {
   /** Merges defaults applied to subsequent imports. */
   init(options?: RuntimeOptions): SecRuntime;
   /** Creates an operation facade for an artifact. */
-  import(filePath: string | URL, overrides?: RuntimeOptions): SecModule;
+  import(filePath: string | URL, overrides?: RuntimeOptions): SecModule<void>;
 }
 
 /** Options for direct execution of one exported operation. */

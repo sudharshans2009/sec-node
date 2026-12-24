@@ -13,10 +13,59 @@ The compiler emits one opaque `SEC2` binary artifact named `<module>.sec.bin`. I
 
 The visible header contains the format/version, module name, source filename and SHA-256 source hash, export names, user permission lists, encryption parameters, ciphertext hash, and signature manifest. The plaintext ESM source is encrypted.
 
+## Header fields
+
+The UTF-8 JSON header contains these fields:
+
+| Field               | Contents                                                                                                   | Visibility |
+| ------------------- | ---------------------------------------------------------------------------------------------------------- | ---------- |
+| `format`, `version` | Format marker `SEC` and version `2.0`.                                                                     | Public     |
+| `metadata`          | Module name, resource version, source basename, and SHA-256 source hash.                                   | Public     |
+| `exports`           | Names discovered by static source analysis.                                                                | Public     |
+| `policy`            | Policy version/name and username-to-permission lists.                                                      | Public     |
+| `encryption`        | Algorithm, KDF, iteration count, salt, and IV.                                                             | Public     |
+| `ciphertextHash`    | SHA-256 hex digest of the ciphertext and GCM tag.                                                          | Public     |
+| `manifest`          | Digest of the signed payload, signature algorithm, publisher label, signed payload, and Ed25519 signature. | Public     |
+
+The payload following the header is ciphertext followed by the 16-byte
+AES-GCM authentication tag. The parser exposes that payload as base64 on the
+parsed object's `encryption.ciphertext` property; it is not a separate field
+inside the on-disk JSON header.
+
+The `publisher` label is descriptive metadata, not a trusted identity. Trust
+comes from verifying the signature with a public key obtained independently of
+the artifact. Metadata, operation names, policy usernames/grants, KDF settings,
+and ciphertext length are visible even without the password.
+
 ## Encryption and signature
 
 The encryption key is derived from the artifact password using PBKDF2-HMAC-SHA-256 with 600,000 iterations and a random 16-byte salt. AES-256-GCM uses a random 12-byte IV. Canonical metadata is authenticated as GCM additional authenticated data. The ciphertext hash is SHA-256 hex.
 
-The Ed25519 signature covers the canonical JSON envelope containing format/version, metadata, exports, policy, encryption parameters, and ciphertext hash. The manifest also stores a SHA-256 digest of that signed payload. Runtimes check the digest, ciphertext hash, and signature against a separately trusted public key before decryption.
+The Ed25519 signature covers a canonical JSON envelope containing
+`format`, `version`, `metadata`, `exports`, `policy`, `encryption`, and
+`ciphertextHash`. The manifest stores the canonical serialized payload and a
+SHA-256 digest of it. Runtimes compare the stored payload with their own
+canonical serialization, validate the digest and ciphertext hash, and verify
+the signature against a separately trusted public key before decryption.
+
+AES-GCM additional authenticated data covers the artifact identity, exports,
+policy, and encryption parameters. Changing those fields invalidates the
+authentication tag and/or signature.
+
+## Parser and compatibility limits
+
+- The parser rejects artifacts larger than 20,000,000 bytes.
+- The JSON header may not exceed 1,000,000 bytes.
+- The current compiler emits SEC format version `2.0`; current runtimes reject
+  unsupported legacy versions rather than trying to interpret them.
+- The compiler emits a 600,000-iteration PBKDF2 setting. Node currently accepts
+  600,000–2,000,000 iterations; the browser currently accepts 100,000–2,000,000.
+  Both bound the KDF work requested by an artifact. SEC-generated artifacts use
+  600,000 iterations and are accepted by both runtimes.
+
+`parseSecArtifact()` checks binary structure and required field shapes; it does
+not prove the signature is trusted. `inspectSecArtifact()` is for displaying
+public metadata. Use `verifySec()` (or a runtime operation that verifies
+before use) before trusting artifact contents.
 
 The format protects stored/transferred artifacts from disclosure and modification. It does not keep source secret from anyone who can decrypt the artifact, and it does not make executing JavaScript safe. The `.sec.js` policy sidecar is build input; it is not embedded as executable code or evaluated at runtime.

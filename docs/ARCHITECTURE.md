@@ -37,10 +37,11 @@ The policy contains:
 - `resourceVersion`: optional resource label, default `"1.0.0"`
 - `users`: a non-empty username-to-permissions map
 
-Permissions must be `"*"` or match a source export. Default-object property
-exports are also recognized. Permission names may be a prefix such as `object`
-when the source exports `object.method`; this is the only dotted-name validation
-supported by the compiler.
+Permissions should be `"*"` or match a callable operation name exposed by the
+source. Named exports and top-level properties of a default-exported object are
+recognized. At runtime the facade checks the selected operation name exactly;
+use exact operation names rather than relying on a prefix to grant nested
+methods.
 
 ## Build pipeline
 
@@ -64,12 +65,15 @@ The Node entry is `packages/sec-management/index.js`. It:
 4. Checks that the user exists and has operation permission.
 5. Derives the AES key and decrypts source.
 6. Traverses and rewrites the relative ESM import graph.
-7. Writes each secured source and facade to private temporary `.mjs` files.
+7. Writes each secured source and facade to mode-`0600` temporary `.mjs` files
+   beside its artifact.
 8. Imports the graph and invokes the requested export.
 9. Removes temporary source/facade files after loading.
 
 The public API returns a Proxy rather than a native ESM namespace. Property access
 creates an async callable operation; native `import("file.sec.bin")` is unsupported.
+Because temporary modules are created beside artifacts, the Node process needs
+write and delete permissions in those directories.
 
 ## Browser runtime
 
@@ -97,8 +101,8 @@ For a relative `.js` import in a decrypted source module:
 4. If neither is usable, report `SEC_DEPENDENCY_NOT_FOUND`.
 5. Never fall back to plain source when a present `<target>.sec.bin` is invalid.
 
-Each artifact in a graph has its own policy. The graph shares password and trusted
-public key settings.
+Each artifact in a graph has its own policy. The graph shares the same username,
+password, trusted public key, and optional authentication provider.
 
 `import.meta.url` is rewritten to the logical source file name beside the artifact.
 This preserves relative layout after moving the artifact as part of a matching source
@@ -106,6 +110,7 @@ layout, but it is not the build machine's absolute path.
 
 ## Permission facade
 
-The module facade wraps named exports and default-object methods. It checks
-`*` or the exact operation name immediately before invocation. Node graph exports
-also use the facade for re-exports and nested calls.
+The module facade wraps named exports and callable properties on a
+default-exported object. It checks `*` or the exact operation name immediately
+before invocation. Module-local helpers are not separate SEC operations unless
+they are exported through a facade.

@@ -21,6 +21,13 @@ export default {
 
 The compiler parses both files with Acorn, discovers named/default-object exports, and rejects permissions that do not match an export. The sidecar only accepts literal values, arrays, and objects; the compiler never executes it.
 
+The generated configuration uses `./source` for inputs and outputs. The CLI
+scans that directory one level deep for `.js` sources, excludes `.sec.js`
+sidecars, and requires a sibling sidecar for every source it compiles. Keep
+source/dependency relationships in the same relative layout as the emitted
+artifacts. A `build path/to/file.js` command can select one file; `build --all`
+uses the configured source directory.
+
 ## Build and inspect
 
 ```sh
@@ -42,6 +49,17 @@ For a new project, initialize npm and set ESM mode before installing `sec-node`;
 
 The generated key pair is intended only for development. In production, set `SEC_SIGNING_PRIVATE_KEY` and `SEC_SIGNING_PUBLIC_KEY` to externally managed key file paths; these variables override the local config paths. `sec-node build` reads `file.js` and `file.sec.js`, then writes `file.sec.bin` to the configured output directory. Keeping the artifact beside its source preserves relative ESM import resolution. The CLI asks for the shared artifact password once per artifact; for unattended builds use `SEC_PASSWORD` from a secret manager or `--password-stdin`.
 
+Config and key paths are resolved from the CLI's current working directory, so
+run these commands from the project root. The CLI prefers `sec.config.mjs` and
+supports `sec.config.js` for existing projects. `SEC_SIGNING_PRIVATE_KEY` and
+`SEC_SIGNING_PUBLIC_KEY` override the configured build key paths. The private
+and public keys must be a matching Ed25519 pair. Do not commit the private key
+or pass it through command-line arguments.
+
+When `--password-stdin` is used, stdin is read once and trailing line endings
+are removed. This supports a single artifact per command. For `build --all`,
+set `SEC_PASSWORD` so the same build secret can be supplied for each artifact.
+
 ## Multiple SEC modules
 
 Keep related source files and artifacts in the same relative layout. A normal relative import such as `import { multiply } from "./calc-util.js"` resolves from the logical source file beside its artifact. If `calc-util.sec.bin` exists, SEC verifies and decrypts it using the graph's shared password and trusted signing key; if it is absent, SEC loads `calc-util.js` as ordinary JavaScript. An existing SEC artifact that fails verification, authorization, or decryption is an error and never falls back to plaintext.
@@ -50,7 +68,13 @@ Each SEC dependency has its own user list and operation permissions. Its exporte
 
 `import.meta.url` is the recorded source filename rebased beside the current artifact, not the original build-machine path or Node's temporary module path. Moving artifacts together with their dependency layout therefore preserves relative URL semantics. The explicit `sec.import()` API remains an asynchronous callable-method facade rather than a native ESM namespace, and native `import` cannot load `.sec.bin` directly.
 
-The public-key path is required by verify, exec, and the Node/browser runtime. Pass it to the CLI or set `SEC_SIGNING_PUBLIC_KEY`. Do not distribute the signing private key. The compiled artifact contains a signed header with public metadata and encrypted source bytes.
+Build signing requires a matching Ed25519 private/public key pair; the compiler
+rejects other key algorithms before encrypting the source. Verification and
+runtime use require a trusted public key. The CLI accepts a public-key path or
+PEM text; Node can read a path or PEM text, while the browser runtime receives
+PEM text through `trustedPublicKeyPem`. Do not distribute the signing private
+key. The compiled artifact contains a signed header with public metadata and
+encrypted source bytes.
 
 ## API
 
@@ -132,9 +156,23 @@ signing PEM files change. It ignores rebuilt `.sec.bin` files to avoid loops.
 sec-node doctor
 ```
 
-The doctor reports missing/stale artifacts and common misuse:
+The doctor checks the minimum Node version, project ESM/config setup, signing
+key pair consistency, source/sidecar validity, and artifact presence/freshness.
+It also scans project JavaScript/TypeScript for common misuse:
 
 - source imports or references a `.sec.js` policy
 - code references `.sec.bin` without a visible `sec.import(...)`
 - missing or stale `.sec.bin` artifacts
 - invalid source/sidecar policy combinations
+
+Use `sec-node doctor --json` for machine-readable output. The doctor is a
+heuristic diagnostic, not a complete static analyzer: it cannot prove that all
+runtime imports are secure or that the application authenticates users.
+
+`check`, `build`, `parse`, `verify`, `exec`, and `doctor` support `--json`;
+`init` and `watch` do not use the same result format. The JSON error response
+includes `ok: false` and an error message.
+
+See the [end-to-end user guide](./USER_GUIDE.md) and
+[troubleshooting guide](./TROUBLESHOOTING.md) for the complete build, runtime,
+and recovery workflows.

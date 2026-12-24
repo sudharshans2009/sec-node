@@ -11,6 +11,9 @@ policy in trusted Node or browser applications. It is **not** a JavaScript sandb
 Documentation:
 
 - [Documentation index](./DOCS.md)
+- [End-to-end user guide](./docs/USER_GUIDE.md)
+- [Troubleshooting](./docs/TROUBLESHOOTING.md)
+- [Project roadmap](./ROADMAP.md)
 - [Architecture](./docs/ARCHITECTURE.md)
 - [Compiler workflow and project configuration](./docs/COMPILER.md)
 - [Package API and CLI reference](./docs/API.md)
@@ -26,7 +29,7 @@ Documentation:
 | `packages/sec-common/`     | Canonical JSON, Acorn module inspection/rewriting, and runtime permission facades               |
 | `packages/sec-management/` | Node verification, decryption, graph loading, authentication hooks, and public API              |
 | `packages/sec-browser/`    | Browser fetch, Web Crypto verification/decryption, Blob module linking, and public API          |
-| `examples/`                | Single-module and multi-module calculator demonstrations                                        |
+| `examples/`                | Node, browser, multiuser, multi-module, TypeScript, and Vite demonstrations                     |
 | `tests/`                   | Compiler, parser, CLI, Node, browser, graph, and example tests                                  |
 
 ## Requirements
@@ -82,7 +85,10 @@ The generated signing key pair is for local development. For production, provide
 
 SEC source and config use ESM. New projects should set `"type": "module"` as shown above. Existing CommonJS projects do not have their `package.json` mode changed; load SEC with `await import("sec-node")` or migrate the project deliberately.
 
-For development in this repository, run `npm ci`, `npm test`, and `npm run sec:check`. `npm publish` is guarded by `prepublishOnly`, which runs the tests and source/sidecar validation first.
+For development in this repository, run `npm ci` and `npm run check`. The
+complete check includes linting, formatting, tests, source/sidecar validation,
+and a clean packed-package consumer smoke test. `npm publish` runs this
+validation through `prepublishOnly`.
 
 This package is distributed under the [MIT License](./LICENSE).
 
@@ -114,7 +120,8 @@ node examples/calculator-demo/node.js
 
 It uses `root` / `demo-password` and the standalone `calculator.sec.bin` artifact.
 These are public demo credentials, not suitable for real authentication. Set
-`SEC_PASSWORD` and run `npm start` from [examples/calculator-demo](/Users/sudharshans2009/Documents/Codebase/sec-node/examples/calculator-demo).
+`SEC_PASSWORD` and run `npm start` from
+[examples/calculator-demo](./examples/calculator-demo/README.md).
 
 ```js
 import fs from "node:fs";
@@ -192,6 +199,12 @@ npm run example:browser
 
 Open `http://127.0.0.1:4173/examples/calculator-demo/`. Its `root` / `demo-password`
 credential is intentionally public demo logic, not authentication.
+
+Explore the [multiuser](./examples/multiuser-demo/README.md),
+[multi-module](./examples/multi-sec-demo/README.md),
+[TypeScript](./examples/typescript-demo/README.md), and
+[Vite](./examples/vite-demo/README.md) integrations, or start with the
+[end-to-end user guide](./docs/USER_GUIDE.md).
 
 ## Security boundary
 

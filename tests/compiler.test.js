@@ -1,6 +1,10 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { analyzeSecFile } from "../packages/sec-compiler/compiler.js";
+import crypto from "node:crypto";
+import {
+  analyzeSecFile,
+  encryptAndSign,
+} from "../packages/sec-compiler/compiler.js";
 
 const source = `
   export async function add(left, right) {
@@ -32,6 +36,29 @@ describe("SEC compiler", () => {
     assert.throws(
       () => analyzeSecFile(source, invalid),
       /Unknown SEC export permission/,
+    );
+  });
+
+  it("rejects non-Ed25519 signing keys", () => {
+    const compiled = analyzeSecFile(source, policy);
+    const { privateKey, publicKey } = crypto.generateKeyPairSync("rsa", {
+      modulusLength: 2048,
+    });
+
+    assert.throws(
+      () =>
+        encryptAndSign(compiled, {
+          password: "test-password",
+          privateKeyPem: privateKey.export({
+            type: "pkcs8",
+            format: "pem",
+          }),
+          publicKeyPem: publicKey.export({
+            type: "spki",
+            format: "pem",
+          }),
+        }),
+      /SEC signing keys must be Ed25519/,
     );
   });
 
