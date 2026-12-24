@@ -16,10 +16,14 @@ describe("calculator example operations", () => {
   });
 
   it("defines only the root user with calculator permissions", async () => {
-    const { parseSecPolicy } = await import("../packages/sec-compiler/policy.js");
+    const { parseSecPolicy } =
+      await import("../packages/sec-compiler/policy.js");
     const fs = await import("node:fs");
     const sidecar = fs.readFileSync(
-      new URL("../examples/calculator-demo/src/calculator.sec.js", import.meta.url),
+      new URL(
+        "../examples/calculator-demo/src/calculator.sec.js",
+        import.meta.url,
+      ),
       "utf8",
     );
     const policy = parseSecPolicy(sidecar);

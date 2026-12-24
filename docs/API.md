@@ -2,14 +2,14 @@
 
 ## Package exports
 
-| Import | Entry point | Environment |
-| --- | --- | --- |
-| `sec-node` | `packages/sec-management/index.js` | Node; package resolution may select browser entry |
-| `sec-node/browser` | `packages/sec-browser/index.js` | Browser |
-| `sec-node/compiler` | `packages/sec-compiler/compiler.js` | Build/programmatic analysis |
-| `sec-node/parser` | `packages/sec-compiler/parser.js` | Parse and inspect binary data |
-| `sec-node/management` | `packages/sec-management/index.js` | Explicit Node entry |
-| `sec-node/runtime` | `packages/sec-management/index.js` | Explicit Node entry |
+| Import                | Entry point                         | Environment                                       |
+| --------------------- | ----------------------------------- | ------------------------------------------------- |
+| `sec-node`            | `packages/sec-management/index.js`  | Node; package resolution may select browser entry |
+| `sec-node/browser`    | `packages/sec-browser/index.js`     | Browser                                           |
+| `sec-node/compiler`   | `packages/sec-compiler/compiler.js` | Build/programmatic analysis                       |
+| `sec-node/parser`     | `packages/sec-compiler/parser.js`   | Parse and inspect binary data                     |
+| `sec-node/management` | `packages/sec-management/index.js`  | Explicit Node entry                               |
+| `sec-node/runtime`    | `packages/sec-management/index.js`  | Explicit Node entry                               |
 
 Use an explicit `sec-node/browser` import in browser code when package resolution
 should not depend on bundler conditions.
@@ -194,6 +194,9 @@ sec-node exec file.sec.bin --operation name [--args JSON] [--user name]
 ```
 
 `sec` is an alias for `sec-node`.
+
+All data-producing commands accept `--json` for stable automation output. Successful
+JSON responses include `ok: true`; failures include `ok: false` and an `error.message`.
 
 ### `init`
 

@@ -3,26 +3,46 @@
   "description": "Compile, sign, and load password-encrypted ESM artifacts in Node.js and browsers",
   "files": [
     "packages/**",
+    "types/**",
     "LICENSE",
     "README.md",
     "DOCS.md",
     "docs/**"
   ],
+  "types": "./types/index.d.ts",
   "exports": {
     ".": {
+      "types": "./types/index.d.ts",
       "browser": "./packages/sec-browser/index.js",
       "node": "./packages/sec-management/index.js",
       "default": "./packages/sec-management/index.js"
     },
-    "./browser": "./packages/sec-browser/index.js",
-    "./compiler": "./packages/sec-compiler/compiler.js",
-    "./parser": "./packages/sec-compiler/parser.js",
-    "./management": "./packages/sec-management/index.js",
-    "./runtime": "./packages/sec-management/index.js"
+    "./browser": {
+      "types": "./types/browser.d.ts",
+      "default": "./packages/sec-browser/index.js"
+    },
+    "./compiler": {
+      "types": "./types/compiler.d.ts",
+      "default": "./packages/sec-compiler/compiler.js"
+    },
+    "./parser": {
+      "types": "./types/parser.d.ts",
+      "default": "./packages/sec-compiler/parser.js"
+    },
+    "./management": {
+      "types": "./types/index.d.ts",
+      "default": "./packages/sec-management/index.js"
+    },
+    "./runtime": {
+      "types": "./types/index.d.ts",
+      "default": "./packages/sec-management/index.js"
+    },
+    "./cli": "./packages/sec-compiler/cli.js",
+    "./package.json": "./package.json"
   },
   "main": "./packages/sec-management/index.js",
   "browser": "./packages/sec-browser/index.js",
-  "version": "1.0.0-dev",
+  "version": "1.0.0",
   "license": "MIT",
   "type": "module",
   "engines": {
@@ -34,7 +54,12 @@
   },
   "scripts": {
     "test": "node --test",
-    "validate": "npm test && npm run sec:check",
+    "test:coverage": "node --experimental-test-coverage --test",
+    "lint": "eslint packages tests scripts examples",
+    "format": "prettier --write package.json package-lock.json eslint.config.js README.md DOCS.md \"docs/**/*.md\" \"examples/**/*.md\" \"examples/{multiuser-demo,typescript-demo,vite-demo}/**/*.{json,js,mjs,ts,html}\" examples/multi-sec-demo/src/calculator-values.js examples/multi-sec-demo/src/calculator-values.sec.js \"packages/**/*.js\" \"tests/**/*.js\" \"scripts/**/*.js\" \"types/**/*.d.ts\"",
+    "format:check": "prettier --check package.json package-lock.json eslint.config.js README.md DOCS.md \"docs/**/*.md\" \"examples/**/*.md\" \"examples/{multiuser-demo,typescript-demo,vite-demo}/**/*.{json,js,mjs,ts,html}\" examples/multi-sec-demo/src/calculator-values.js examples/multi-sec-demo/src/calculator-values.sec.js \"packages/**/*.js\" \"tests/**/*.js\" \"scripts/**/*.js\" \"types/**/*.d.ts\"",
+    "check": "npm run lint && npm run format:check && npm test && npm run sec:check",
+    "validate": "npm run check",
     "prepublishOnly": "npm run validate",
     "example:browser": "node scripts/serve-example.js",
     "sec:watch": "node packages/sec-compiler/cli.js watch",
@@ -56,5 +81,11 @@
     "node",
     "browser",
     "compiler"
-  ]
+  ],
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "globals": "^16.5.0",
+    "prettier": "^3.10.3"
+  }
 }

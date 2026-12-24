@@ -31,7 +31,9 @@ const server = http.createServer((request, response) => {
 
   let pathname;
   try {
-    pathname = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
+    pathname = decodeURIComponent(
+      new URL(request.url, "http://localhost").pathname,
+    );
   } catch {
     response.writeHead(400).end("Bad request");
     return;
@@ -52,7 +54,8 @@ const server = http.createServer((request, response) => {
     }
 
     response.writeHead(200, {
-      "Content-Type": contentTypes.get(path.extname(filePath)) || "application/octet-stream",
+      "Content-Type":
+        contentTypes.get(path.extname(filePath)) || "application/octet-stream",
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "no-referrer",
     });
@@ -65,5 +68,7 @@ const server = http.createServer((request, response) => {
 });
 
 server.listen(port, "127.0.0.1", () => {
-  console.log(`Calculator demo: http://127.0.0.1:${port}/examples/calculator-demo/`);
+  console.log(
+    `Calculator demo: http://127.0.0.1:${port}/examples/calculator-demo/`,
+  );
 });

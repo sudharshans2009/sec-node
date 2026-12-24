@@ -4,11 +4,11 @@ The compiler emits one opaque `SEC2` binary artifact named `<module>.sec.bin`. I
 
 ## Layout
 
-| Offset | Size | Description |
-| --- | --- | --- |
-| 0 | 4 bytes | ASCII magic `SEC2` |
-| 4 | 4 bytes | Unsigned big-endian JSON header length |
-| 8 | Header length | UTF-8 JSON signed header |
+| Offset    | Size            | Description                                           |
+| --------- | --------------- | ----------------------------------------------------- |
+| 0         | 4 bytes         | ASCII magic `SEC2`                                    |
+| 4         | 4 bytes         | Unsigned big-endian JSON header length                |
+| 8         | Header length   | UTF-8 JSON signed header                              |
 | Following | Remaining bytes | AES-256-GCM ciphertext and 16-byte authentication tag |
 
 The visible header contains the format/version, module name, source filename and SHA-256 source hash, export names, user permission lists, encryption parameters, ciphertext hash, and signature manifest. The plaintext ESM source is encrypted.

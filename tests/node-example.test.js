@@ -4,17 +4,19 @@ import { spawnSync } from "node:child_process";
 
 describe("Node calculator example", () => {
   it("runs the standalone root user's demo artifact", () => {
-    const result = spawnSync(process.execPath, [
-      "examples/calculator-demo/node.js",
-    ], {
-      cwd: process.cwd(),
-      encoding: "utf8",
-      env: {
-        ...process.env,
-        SEC_USERNAME: "root",
-        SEC_PASSWORD: "demo-password",
+    const result = spawnSync(
+      process.execPath,
+      ["examples/calculator-demo/node.js"],
+      {
+        cwd: process.cwd(),
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          SEC_USERNAME: "root",
+          SEC_PASSWORD: "demo-password",
+        },
       },
-    });
+    );
 
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /add\(12, 3\) = 15/);

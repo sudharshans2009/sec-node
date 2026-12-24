@@ -40,6 +40,14 @@ and sidecar configured by `sec.config.js`.
 
 `npm publish` also runs `npm run validate` through `prepublishOnly`.
 
+## API documentation
+
+Functions in `packages/` use JSDoc comments to describe behavior, parameters,
+return values, and important errors. Keep the corresponding public declarations
+in `types/` documented as well; those declarations provide TypeScript editor
+hover text. Update both implementation and declaration docs when changing a
+public API.
+
 ## Browser demo
 
 ```sh

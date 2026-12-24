@@ -1,0 +1,19 @@
+{
+  "name": "sec-node-typescript-demo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "transpile": "tsc --project tsconfig.json && node scripts/copy-sidecars.js",
+    "sec:check": "node ../../packages/sec-compiler/cli.js check",
+    "sec:build": "node ../../packages/sec-compiler/cli.js build --all",
+    "build": "npm run transpile && npm run sec:check && npm run sec:build",
+    "start": "node run.js",
+    "demo": "npm run build && npm start"
+  },
+  "dependencies": {
+    "sec-node": "file:../.."
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  }
+}

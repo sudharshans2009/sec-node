@@ -35,8 +35,12 @@ const sidecar = `
 
 function createArtifact() {
   const { privateKey, publicKey } = crypto.generateKeyPairSync("ed25519");
-  const privatePem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
-  const publicPem = publicKey.export({ type: "spki", format: "pem" }).toString();
+  const privatePem = privateKey
+    .export({ type: "pkcs8", format: "pem" })
+    .toString();
+  const publicPem = publicKey
+    .export({ type: "spki", format: "pem" })
+    .toString();
   const artifact = compileSecCode(source, sidecar, {
     sourcePath: "safe.js",
     privateKeyPem: privatePem,
@@ -49,7 +53,9 @@ function createArtifact() {
 function createSigningKeys() {
   const { privateKey, publicKey } = crypto.generateKeyPairSync("ed25519");
   return {
-    privateKeyPem: privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
+    privateKeyPem: privateKey
+      .export({ type: "pkcs8", format: "pem" })
+      .toString(),
     publicKeyPem: publicKey.export({ type: "spki", format: "pem" }).toString(),
   };
 }
@@ -72,7 +78,10 @@ describe("SEC Node API", () => {
     const { artifact, publicPem } = createArtifact();
     assert.equal(Buffer.isBuffer(artifact), true);
     assert.equal(parseSecArtifact(artifact).format, "SEC");
-    assert.equal(inspectSecArtifact(parseSecArtifact(artifact)).encrypted, true);
+    assert.equal(
+      inspectSecArtifact(parseSecArtifact(artifact)).encrypted,
+      true,
+    );
     assert.equal(verifySec(artifact, publicPem).format, "SEC");
     const decrypted = decryptSec(artifact, {
       trustedPublicKeyPem: publicPem,
@@ -80,35 +89,48 @@ describe("SEC Node API", () => {
     });
     assert.equal(decrypted.metadata.name, "safe");
     assert.ok(decrypted.source.includes("Number(value)"));
-    assert.throws(() => decryptSec(artifact, {
-      trustedPublicKeyPem: publicPem,
-      password: "wrong-password",
-    }), /SEC_DECRYPTION_FAILED/);
+    assert.throws(
+      () =>
+        decryptSec(artifact, {
+          trustedPublicKeyPem: publicPem,
+          password: "wrong-password",
+        }),
+      /SEC_DECRYPTION_FAILED/,
+    );
     assert.throws(() => verifySec(artifact, "not the signing key"));
-    assert.equal(await runSecOperation(artifact, {
-      trustedPublicKeyPem: publicPem,
-      username: "alice",
-      password: "root-password",
-      operation: "double",
-      args: [3],
-    }), 6);
-    await assert.rejects(runSecOperation(artifact, {
-      trustedPublicKeyPem: publicPem,
-      username: "alice",
-      password: "root-password",
-      operation: "secret",
-    }), /SEC_PERMISSION_DENIED/);
-    assert.equal(await runSecOperation(artifact, {
-      trustedPublicKeyPem: publicPem,
-      username: "alice",
-      password: "root-password",
-      authProvider: {
-        authenticate: async ({ username, password }) =>
-          username === "alice" && password === "root-password",
-      },
-      operation: "double",
-      args: [4],
-    }), 8);
+    assert.equal(
+      await runSecOperation(artifact, {
+        trustedPublicKeyPem: publicPem,
+        username: "alice",
+        password: "root-password",
+        operation: "double",
+        args: [3],
+      }),
+      6,
+    );
+    await assert.rejects(
+      runSecOperation(artifact, {
+        trustedPublicKeyPem: publicPem,
+        username: "alice",
+        password: "root-password",
+        operation: "secret",
+      }),
+      /SEC_PERMISSION_DENIED/,
+    );
+    assert.equal(
+      await runSecOperation(artifact, {
+        trustedPublicKeyPem: publicPem,
+        username: "alice",
+        password: "root-password",
+        authProvider: {
+          authenticate: async ({ username, password }) =>
+            username === "alice" && password === "root-password",
+        },
+        operation: "double",
+        args: [4],
+      }),
+      8,
+    );
   });
 
   it("returns an immediate sec.import facade with async ESM operations", async () => {
@@ -138,30 +160,36 @@ describe("SEC Node API", () => {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), "sec-graph-test-"));
     const keys = createSigningKeys();
     const rootPath = path.join(directory, "root.sec.bin");
-    fs.writeFileSync(rootPath, compileArtifact(
-      `import childApi, { adjust } from "./child.js";
+    fs.writeFileSync(
+      rootPath,
+      compileArtifact(
+        `import childApi, { adjust } from "./child.js";
        export { adjust as exposedAdjust } from "./child.js";
        export function base(value) { return Number(value) + 1; }
        export function calculate(value) { return childApi.adjust(base(value)); }`,
-      "root.js",
-      {
-        alice: { permissions: ["base", "calculate", "exposedAdjust"] },
-        bob: { permissions: ["base", "calculate", "exposedAdjust"] },
-      },
-      keys,
-    ));
-    fs.writeFileSync(path.join(directory, "child.sec.bin"), compileArtifact(
-      `import { base } from "./root.js";
+        "root.js",
+        {
+          alice: { permissions: ["base", "calculate", "exposedAdjust"] },
+          bob: { permissions: ["base", "calculate", "exposedAdjust"] },
+        },
+        keys,
+      ),
+    );
+    fs.writeFileSync(
+      path.join(directory, "child.sec.bin"),
+      compileArtifact(
+        `import { base } from "./root.js";
        export function adjust(value) { return base(value) + 2; }
        export function other() { return 0; }
        export default { adjust };`,
-      "child.js",
-      {
-        alice: { permissions: ["adjust"] },
-        bob: { permissions: ["other"] },
-      },
-      keys,
-    ));
+        "child.js",
+        {
+          alice: { permissions: ["adjust"] },
+          bob: { permissions: ["other"] },
+        },
+        keys,
+      ),
+    );
 
     try {
       const alice = createSecRuntime({
@@ -184,17 +212,25 @@ describe("SEC Node API", () => {
   });
 
   it("uses a plain JavaScript dependency only when its SEC artifact is absent", async () => {
-    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "sec-fallback-test-"));
+    const directory = fs.mkdtempSync(
+      path.join(os.tmpdir(), "sec-fallback-test-"),
+    );
     const keys = createSigningKeys();
     const rootPath = path.join(directory, "root.sec.bin");
-    fs.writeFileSync(rootPath, compileArtifact(
-      `import { triple } from "./helper.js";
+    fs.writeFileSync(
+      rootPath,
+      compileArtifact(
+        `import { triple } from "./helper.js";
        export function calculate(value) { return triple(value); }`,
-      "root.js",
-      { alice: { permissions: ["calculate"] } },
-      keys,
-    ));
-    fs.writeFileSync(path.join(directory, "helper.js"), "export function triple(value) { return value * 3; }");
+        "root.js",
+        { alice: { permissions: ["calculate"] } },
+        keys,
+      ),
+    );
+    fs.writeFileSync(
+      path.join(directory, "helper.js"),
+      "export function triple(value) { return value * 3; }",
+    );
     const runtime = createSecRuntime({
       username: "alice",
       password: "root-password",
@@ -203,27 +239,41 @@ describe("SEC Node API", () => {
 
     try {
       assert.equal(await runtime.import(rootPath).calculate(4), 12);
-      fs.writeFileSync(path.join(directory, "helper.sec.bin"), Buffer.from("invalid SEC artifact"));
-      await assert.rejects(runtime.import(rootPath).calculate(4), /INVALID_RESOURCE/);
+      fs.writeFileSync(
+        path.join(directory, "helper.sec.bin"),
+        Buffer.from("invalid SEC artifact"),
+      );
+      await assert.rejects(
+        runtime.import(rootPath).calculate(4),
+        /INVALID_RESOURCE/,
+      );
     } finally {
       fs.rmSync(directory, { recursive: true, force: true });
     }
   });
 
   it("keeps plain dynamic imports relative and rejects secure dynamic imports", async () => {
-    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "sec-dynamic-test-"));
+    const directory = fs.mkdtempSync(
+      path.join(os.tmpdir(), "sec-dynamic-test-"),
+    );
     const keys = createSigningKeys();
     const rootPath = path.join(directory, "root.sec.bin");
-    fs.writeFileSync(rootPath, compileArtifact(
-      `export async function calculate(value) {
+    fs.writeFileSync(
+      rootPath,
+      compileArtifact(
+        `export async function calculate(value) {
          const { triple } = await import("./helper.js");
          return triple(value);
        }`,
-      "root.js",
-      { alice: { permissions: ["calculate"] } },
-      keys,
-    ));
-    fs.writeFileSync(path.join(directory, "helper.js"), "export function triple(value) { return value * 3; }");
+        "root.js",
+        { alice: { permissions: ["calculate"] } },
+        keys,
+      ),
+    );
+    fs.writeFileSync(
+      path.join(directory, "helper.js"),
+      "export function triple(value) { return value * 3; }",
+    );
     const runtime = createSecRuntime({
       username: "alice",
       password: "root-password",
@@ -232,7 +282,10 @@ describe("SEC Node API", () => {
 
     try {
       assert.equal(await runtime.import(rootPath).calculate(4), 12);
-      fs.writeFileSync(path.join(directory, "helper.sec.bin"), Buffer.from("present"));
+      fs.writeFileSync(
+        path.join(directory, "helper.sec.bin"),
+        Buffer.from("present"),
+      );
       await assert.rejects(
         runtime.import(rootPath).calculate(4),
         /SEC_DYNAMIC_IMPORT_UNSUPPORTED_USE_SEC_IMPORT/,
@@ -246,12 +299,15 @@ describe("SEC Node API", () => {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), "sec-url-test-"));
     const keys = createSigningKeys();
     const rootPath = path.join(directory, "moved.sec.bin");
-    fs.writeFileSync(rootPath, compileArtifact(
-      `export function getUrl() { return import.meta.url; }`,
-      "calculator.js",
-      { alice: { permissions: ["getUrl"] } },
-      keys,
-    ));
+    fs.writeFileSync(
+      rootPath,
+      compileArtifact(
+        `export function getUrl() { return import.meta.url; }`,
+        "calculator.js",
+        { alice: { permissions: ["getUrl"] } },
+        keys,
+      ),
+    );
 
     try {
       const runtime = createSecRuntime({

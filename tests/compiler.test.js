@@ -29,19 +29,22 @@ describe("SEC compiler", () => {
 
   it("rejects permissions that refer to undeclared exports", () => {
     const invalid = policy.replace('"add"', '"missing"');
-    assert.throws(() => analyzeSecFile(source, invalid), /Unknown SEC export permission/);
+    assert.throws(
+      () => analyzeSecFile(source, invalid),
+      /Unknown SEC export permission/,
+    );
   });
 
   it("rejects executable sidecar values rather than evaluating them", () => {
-    const executable = policy.replace(
-      'name: "calculator"',
-      'name: getName()',
-    );
+    const executable = policy.replace('name: "calculator"', "name: getName()");
     assert.throws(() => analyzeSecFile(source, executable), /static literals/);
   });
 
   it("rejects executable statements outside the static policy export", () => {
     const executable = `${policy}\nthrow new Error("must never run");`;
-    assert.throws(() => analyzeSecFile(source, executable), /default-export a static object/);
+    assert.throws(
+      () => analyzeSecFile(source, executable),
+      /default-export a static object/,
+    );
   });
 });

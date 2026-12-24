@@ -19,8 +19,12 @@ function graphRecord(source, sourceName, url, permissions = ["calculate"]) {
 describe("SEC browser runtime", () => {
   it("verifies and runs a signed encrypted ESM artifact", async () => {
     const { privateKey, publicKey } = crypto.generateKeyPairSync("ed25519");
-    const privatePem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
-    const publicPem = publicKey.export({ type: "spki", format: "pem" }).toString();
+    const privatePem = privateKey
+      .export({ type: "pkcs8", format: "pem" })
+      .toString();
+    const publicPem = publicKey
+      .export({ type: "spki", format: "pem" })
+      .toString();
     const artifact = compileSecCode(
       `export async function add(a, b) { return a + b; }
        export default { add };`,
@@ -35,8 +39,14 @@ describe("SEC browser runtime", () => {
         password: "root-password",
       },
     );
-    const previousDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
-    const previousCrypto = Object.getOwnPropertyDescriptor(globalThis, "crypto");
+    const previousDocument = Object.getOwnPropertyDescriptor(
+      globalThis,
+      "document",
+    );
+    const previousCrypto = Object.getOwnPropertyDescriptor(
+      globalThis,
+      "crypto",
+    );
     const previousFetch = Object.getOwnPropertyDescriptor(globalThis, "fetch");
     Object.defineProperty(globalThis, "document", {
       configurable: true,
@@ -75,6 +85,85 @@ describe("SEC browser runtime", () => {
     }
   });
 
+  it("enforces distinct operation grants for browser users", async () => {
+    const { privateKey, publicKey } = crypto.generateKeyPairSync("ed25519");
+    const privatePem = privateKey
+      .export({ type: "pkcs8", format: "pem" })
+      .toString();
+    const publicPem = publicKey
+      .export({ type: "spki", format: "pem" })
+      .toString();
+    const artifact = compileSecCode(
+      `export function viewReport() { return "Quarterly report"; }
+       export function createReport(title) { return "Created report: " + title; }
+       export function deleteReport(title) { return "Deleted report: " + title; }`,
+      `export default {
+        version: "2.0",
+        name: "multiuser-reports",
+        users: {
+          viewer: { permissions: ["viewReport"] },
+          editor: { permissions: ["viewReport", "createReport"] },
+          admin: { permissions: ["*"] }
+        }
+      };`,
+      {
+        privateKeyPem: privatePem,
+        publicKeyPem: publicPem,
+        password: "root-password",
+      },
+    );
+    const previousDocument = Object.getOwnPropertyDescriptor(
+      globalThis,
+      "document",
+    );
+    const previousCrypto = Object.getOwnPropertyDescriptor(
+      globalThis,
+      "crypto",
+    );
+    const previousFetch = Object.getOwnPropertyDescriptor(globalThis, "fetch");
+    Object.defineProperty(globalThis, "document", {
+      configurable: true,
+      value: { baseURI: "https://example.test/" },
+    });
+    Object.defineProperty(globalThis, "crypto", {
+      configurable: true,
+      value: crypto.webcrypto,
+    });
+    Object.defineProperty(globalThis, "fetch", {
+      configurable: true,
+      value: async () => new Response(artifact, { status: 200 }),
+    });
+
+    const userApi = (username) =>
+      browserSec.import("reports", {
+        username,
+        password: "root-password",
+        trustedPublicKeyPem: publicPem,
+        artifacts: { reports: "reports.sec.bin" },
+      });
+
+    try {
+      const viewer = userApi("viewer");
+      const editor = userApi("editor");
+      const admin = userApi("admin");
+
+      assert.equal(await viewer.viewReport(), "Quarterly report");
+      await assert.rejects(viewer.createReport("Q2"), /permission denied/);
+      assert.equal(await editor.createReport("Q2"), "Created report: Q2");
+      await assert.rejects(editor.deleteReport("Q1"), /permission denied/);
+      assert.equal(await admin.deleteReport("Q1"), "Deleted report: Q1");
+    } finally {
+      for (const [name, descriptor] of [
+        ["document", previousDocument],
+        ["crypto", previousCrypto],
+        ["fetch", previousFetch],
+      ]) {
+        if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+        else delete globalThis[name];
+      }
+    }
+  });
+
   it("maps relative JS imports to SEC artifacts and preserves plain-JS fallback", async () => {
     const root = graphRecord(
       `import { multiply } from "./calc-util.js";
@@ -94,7 +183,8 @@ describe("SEC browser runtime", () => {
       username: "root",
       async fetchSecArtifact(url, allowMissing = false) {
         fetches.push(url.href);
-        if (url.href === secureDependency.artifactUrl.href) return secureDependency;
+        if (url.href === secureDependency.artifactUrl.href)
+          return secureDependency;
         if (allowMissing) return null;
         throw new Error("Missing test artifact");
       },
@@ -130,7 +220,10 @@ describe("SEC browser runtime", () => {
         return url;
       },
     });
-    assert.match(plainSources[0], /from "https:\/\/example\.test\/app\/helper\.js"/);
+    assert.match(
+      plainSources[0],
+      /from "https:\/\/example\.test\/app\/helper\.js"/,
+    );
     assert.match(plainSources[0], /"https:\/\/example\.test\/app\/calc\.js"/);
   });
 
@@ -149,16 +242,19 @@ describe("SEC browser runtime", () => {
       ["other"],
     );
 
-    await assert.rejects(buildSecModuleGraph(root, {
-      username: "root",
-      async fetchSecArtifact(url, allowMissing = false) {
-        if (url.href === other.artifactUrl.href) return other;
-        if (allowMissing) return null;
-        throw new Error("Missing test artifact");
-      },
-      createModuleUrl(source) {
-        return `blob:cycle/${source.length}`;
-      },
-    }), /SEC_BROWSER_CIRCULAR_IMPORT_UNSUPPORTED/);
+    await assert.rejects(
+      buildSecModuleGraph(root, {
+        username: "root",
+        async fetchSecArtifact(url, allowMissing = false) {
+          if (url.href === other.artifactUrl.href) return other;
+          if (allowMissing) return null;
+          throw new Error("Missing test artifact");
+        },
+        createModuleUrl(source) {
+          return `blob:cycle/${source.length}`;
+        },
+      }),
+      /SEC_BROWSER_CIRCULAR_IMPORT_UNSUPPORTED/,
+    );
   });
 });

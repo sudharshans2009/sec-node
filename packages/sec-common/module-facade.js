@@ -1,4 +1,20 @@
-export function createModuleFacadeSource(actualModuleUrl, moduleInfo, permissions) {
+/**
+ * SEC permission-enforcing ESM facade source generator.
+ * @module sec-common/module-facade
+ */
+
+/**
+ * Generates an ESM facade that checks operation permissions before calls.
+ * @param {string} actualModuleUrl URL of the underlying module.
+ * @param {{ namedExports: string[], hasDefaultExport: boolean }} moduleInfo Parsed module exports.
+ * @param {string[]} permissions User permissions for this artifact.
+ * @returns {string} JavaScript source for the permission-enforcing facade.
+ */
+export function createModuleFacadeSource(
+  actualModuleUrl,
+  moduleInfo,
+  permissions,
+) {
   const declarations = [
     `import * as __secActual from ${JSON.stringify(actualModuleUrl)};`,
     `const __secPermissions = ${JSON.stringify(permissions)};`,

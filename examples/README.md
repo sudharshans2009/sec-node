@@ -16,9 +16,11 @@ SEC_PASSWORD=demo-password npm run sec:build
 SEC_USERNAME=root SEC_PASSWORD=demo-password npm start
 ```
 
-## Multi-file SEC calculator
+## Chained multi-file SEC calculator
 
-[multi-sec-demo](./multi-sec-demo/) shows a calculator split between a public API module and an arithmetic utility module. The source imports `./calculator-utils.js`; at runtime SEC uses the sibling `calculator-utils.sec.bin` when present, preserving the relative module layout.
+[multi-sec-demo](./multi-sec-demo/) shows a calculator split across a public API,
+arithmetic utilities, and numeric validation module. This gives a three-artifact
+transitive dependency chain.
 
 From the example directory:
 
@@ -30,4 +32,24 @@ SEC_PASSWORD=demo-password npm run sec:build
 SEC_USERNAME=root SEC_PASSWORD=demo-password npm start
 ```
 
-`init` generates local signing keys in the ignored `keys/` directory. The same password is used to compile and run every artifact in the module graph. The example uses a throwaway demo password; do not use it for real projects.
+The example uses the repository-root signing keys. The same password is used to
+compile and run every artifact in the module graph. The example uses a throwaway
+demo password; do not use it for real projects.
+
+## Multiuser operation policy
+
+[multiuser-demo](./multiuser-demo/README.md) compiles one artifact with separate
+`viewer`, `editor`, and `admin` operation grants, then runs each identity through
+an isolated Node runtime.
+
+## Compiler integrations
+
+- [TypeScript integration](./typescript-demo/README.md) compiles `.ts` sources
+  with `tsc`, copies static SEC sidecars beside emitted JavaScript, builds SEC
+  artifacts, and executes the secured graph in Node.
+- [Vite integration](./vite-demo/README.md) builds a browser app and serves
+  `.sec.bin` artifacts as opaque files through Vite's `public/` directory.
+
+Each compiler integration has its own `package.json` and lockfile. Run
+`npm install` inside the relevant example folder; compiler dependencies are not
+added to the repository root.

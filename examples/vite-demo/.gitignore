@@ -1,0 +1,4 @@
+node_modules/
+dist/
+public/sec/
+public/sec-public-key.pem

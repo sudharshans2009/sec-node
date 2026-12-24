@@ -1,0 +1,19 @@
+{
+  "name": "sec-node-vite-demo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "sec:check": "node ../../packages/sec-compiler/cli.js check",
+    "sec:build": "node ../../packages/sec-compiler/cli.js build --all",
+    "prepare:browser-key": "node scripts/copy-public-key.js",
+    "build": "npm run sec:check && npm run sec:build && npm run prepare:browser-key && vite build",
+    "dev": "vite --host 127.0.0.1",
+    "preview": "vite preview --host 127.0.0.1"
+  },
+  "dependencies": {
+    "sec-node": "file:../.."
+  },
+  "devDependencies": {
+    "vite": "^6.4.1"
+  }
+}

@@ -1,5 +1,27 @@
+/**
+ * ESM parsing, import rewriting, and logical URL rebasing utilities.
+ * @module sec-common/module-linker
+ */
+
 import { parse } from "acorn";
 
+/**
+ * @typedef {{ start: number, end: number, specifier: string }} ModuleSpecifier
+ * @typedef {{
+ *   ast: object,
+ *   imports: ModuleSpecifier[],
+ *   dynamicImports: ModuleSpecifier[],
+ *   namedExports: string[],
+ *   hasDefaultExport: boolean
+ * }} ModuleInfo
+ */
+
+/**
+ * Adds all binding names declared by an identifier, object, or array pattern.
+ * @param {object} pattern Acorn binding-pattern node.
+ * @param {string[]} names Destination array for binding names.
+ * @returns {void}
+ */
 function addPatternNames(pattern, names) {
   if (pattern.type === "Identifier") {
     names.push(pattern.name);
@@ -14,6 +36,11 @@ function addPatternNames(pattern, names) {
   }
 }
 
+/**
+ * Parses an ESM module and collects its imports, exports, and literal dynamic imports.
+ * @param {string} source JavaScript module source.
+ * @returns {ModuleInfo} Parsed module metadata used by the SEC linkers.
+ */
 export function inspectModule(source) {
   const ast = parse(source, {
     ecmaVersion: "latest",
@@ -25,9 +52,11 @@ export function inspectModule(source) {
   let hasDefaultExport = false;
 
   for (const statement of ast.body) {
-    if (statement.type === "ImportDeclaration" ||
-        statement.type === "ExportAllDeclaration" ||
-        (statement.type === "ExportNamedDeclaration" && statement.source)) {
+    if (
+      statement.type === "ImportDeclaration" ||
+      statement.type === "ExportAllDeclaration" ||
+      (statement.type === "ExportNamedDeclaration" && statement.source)
+    ) {
       imports.push({
         start: statement.source.start,
         end: statement.source.end,
@@ -36,8 +65,10 @@ export function inspectModule(source) {
     }
     if (statement.type === "ExportNamedDeclaration") {
       const declaration = statement.declaration;
-      if (declaration?.type === "FunctionDeclaration" ||
-          declaration?.type === "ClassDeclaration") {
+      if (
+        declaration?.type === "FunctionDeclaration" ||
+        declaration?.type === "ClassDeclaration"
+      ) {
         if (declaration.id) namedExports.add(declaration.id.name);
       } else if (declaration?.type === "VariableDeclaration") {
         for (const item of declaration.declarations) {
@@ -57,11 +88,15 @@ export function inspectModule(source) {
   }
 
   const visited = new Set();
+  /** @param {object} node AST node to inspect. */
   const collectDynamicImports = (node) => {
     if (!node || typeof node !== "object" || visited.has(node)) return;
     visited.add(node);
-    if (node.type === "ImportExpression" && node.source.type === "Literal" &&
-        typeof node.source.value === "string") {
+    if (
+      node.type === "ImportExpression" &&
+      node.source.type === "Literal" &&
+      typeof node.source.value === "string"
+    ) {
       dynamicImports.push({
         start: node.source.start,
         end: node.source.end,
@@ -87,10 +122,18 @@ export function inspectModule(source) {
   };
 }
 
-export function rewriteModuleSource(source, moduleInfo, {
-  resolveSpecifier = (specifier) => specifier,
-  logicalUrl,
-} = {}) {
+/**
+ * Rewrites import specifiers and `import.meta.url` in ESM source.
+ * @param {string} source Original module source.
+ * @param {ModuleInfo} moduleInfo Result from {@link inspectModule}.
+ * @param {{ resolveSpecifier?: (specifier: string, dynamic: boolean) => string, logicalUrl?: string }} [options]
+ * @returns {string} Rewritten module source.
+ */
+export function rewriteModuleSource(
+  source,
+  moduleInfo,
+  { resolveSpecifier = (specifier) => specifier, logicalUrl } = {},
+) {
   const replacements = [
     ...moduleInfo.imports.map(({ start, end, specifier }) => ({
       start,
@@ -104,15 +147,20 @@ export function rewriteModuleSource(source, moduleInfo, {
     })),
   ];
   const visited = new Set();
+  /** @param {object} node AST node to inspect. */
   const visit = (node) => {
     if (!node || typeof node !== "object" || visited.has(node)) return;
     visited.add(node);
-    if (node.type === "MemberExpression" &&
-        node.object?.type === "MetaProperty" &&
-        node.object.meta.name === "import" &&
-        node.object.property.name === "meta" &&
-        ((node.computed && node.property.type === "Literal" && node.property.value === "url") ||
-          (!node.computed && node.property.name === "url"))) {
+    if (
+      node.type === "MemberExpression" &&
+      node.object?.type === "MetaProperty" &&
+      node.object.meta.name === "import" &&
+      node.object.property.name === "meta" &&
+      ((node.computed &&
+        node.property.type === "Literal" &&
+        node.property.value === "url") ||
+        (!node.computed && node.property.name === "url"))
+    ) {
       replacements.push({
         start: node.start,
         end: node.end,

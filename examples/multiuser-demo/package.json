@@ -1,0 +1,12 @@
+{
+  "name": "sec-node-multiuser-demo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "sec:check": "node ../../packages/sec-compiler/cli.js check",
+    "sec:build": "node ../../packages/sec-compiler/cli.js build --all",
+    "build": "npm run sec:check && npm run sec:build",
+    "start": "node run.js",
+    "demo": "npm run build && npm start"
+  }
+}

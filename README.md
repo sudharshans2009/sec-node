@@ -20,14 +20,14 @@ Documentation:
 
 ## Package contents
 
-| Area | Responsibility |
-| --- | --- |
-| `packages/sec-compiler/` | Static policy/source analysis, SEC2 serialization, Ed25519 signing, encryption, parser, and CLI |
-| `packages/sec-common/` | Canonical JSON, Acorn module inspection/rewriting, and runtime permission facades |
-| `packages/sec-management/` | Node verification, decryption, graph loading, authentication hooks, and public API |
-| `packages/sec-browser/` | Browser fetch, Web Crypto verification/decryption, Blob module linking, and public API |
-| `examples/` | Single-module and multi-module calculator demonstrations |
-| `tests/` | Compiler, parser, CLI, Node, browser, graph, and example tests |
+| Area                       | Responsibility                                                                                  |
+| -------------------------- | ----------------------------------------------------------------------------------------------- |
+| `packages/sec-compiler/`   | Static policy/source analysis, SEC2 serialization, Ed25519 signing, encryption, parser, and CLI |
+| `packages/sec-common/`     | Canonical JSON, Acorn module inspection/rewriting, and runtime permission facades               |
+| `packages/sec-management/` | Node verification, decryption, graph loading, authentication hooks, and public API              |
+| `packages/sec-browser/`    | Browser fetch, Web Crypto verification/decryption, Blob module linking, and public API          |
+| `examples/`                | Single-module and multi-module calculator demonstrations                                        |
+| `tests/`                   | Compiler, parser, CLI, Node, browser, graph, and example tests                                  |
 
 ## Requirements
 
@@ -35,7 +35,6 @@ Documentation:
 - ESM project mode (`"type": "module"` for new projects)
 - Ed25519 signing keys for builds
 - An artifact password for builds and runtime decryption
-
 
 ## Source and sidecar
 
@@ -199,5 +198,11 @@ credential is intentionally public demo logic, not authentication.
 Artifacts use AES-256-GCM with a PBKDF2-HMAC-SHA-256 derived key (600,000 iterations), a random salt and IV, and an Ed25519 signature. Trust the public signing key out-of-band. Source confidentiality depends on keeping the shared password secret.
 
 SEC is not a JavaScript sandbox. Node execution runs trusted code with the current process's operating-system permissions. Browser execution runs with the containing page's privileges. Only compile and execute code from publishers you trust.
+
+The password is a shared artifact key, not a user credential, and browser users
+can inspect or bypass client-side checks. Use real server-side authentication,
+signed artifacts, trusted public-key distribution, and least-privilege execution
+for production systems. See [the security model](./docs/SECURITY.md#recommended-production-architecture)
+for the recommended trust boundaries.
 
 See [DOCS.md](./DOCS.md) for documentation links, [docs/COMPILER.md](./docs/COMPILER.md), [docs/FILE_FORMAT.md](./docs/FILE_FORMAT.md), and [docs/SECURITY.md](./docs/SECURITY.md).
