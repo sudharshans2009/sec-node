@@ -1,7 +1,20 @@
+```yaml
+# =============================================================================
+# Site identity
+# =============================================================================
+
 title: sec-node
-description: Compile, sign, and load password-encrypted ESM artifacts in Node.js and browsers
-url: "https://sudharshans2009.github.io"
-baseurl: "/sec-node"
+description: >-
+  Compile, sign, and load password-encrypted ESM artifacts securely
+  across Node.js and modern browsers.
+
+# Custom domain configuration
+url: "https://sec-node.sudharshans.me"
+baseurl: ""
+
+# =============================================================================
+# Theme
+# =============================================================================
 
 remote_theme: just-the-docs/just-the-docs
 
@@ -10,24 +23,74 @@ plugins:
   - jekyll-relative-links
   - jekyll-seo-tag
 
+# =============================================================================
+# Content
+# =============================================================================
+
 relative_links:
   enabled: true
   collections: false
 
+# =============================================================================
+# Navigation and search
+# =============================================================================
+
 search_enabled: true
+search:
+  heading_level: 3
+  previews: 3
+  preview_words_before: 5
+  preview_words_after: 10
+  tokenizer_separator: /[\s/]+/
+
+nav_sort: case_insensitive
+
+# =============================================================================
+# Appearance
+# =============================================================================
+
 color_scheme: light
 
+# =============================================================================
+# Repository links
+# =============================================================================
+
 aux_links:
-  GitHub:
+  "GitHub Repository":
     - "https://github.com/sudharshans2009/sec-node"
+
 aux_links_new_tab: true
+
+# =============================================================================
+# Footer
+# =============================================================================
 
 back_to_top: true
 back_to_top_text: "Back to top"
 
-footer_content: "sec-node · Released under the MIT License."
+footer_content: >-
+  sec-node · Released under the MIT License.
+
+# =============================================================================
+# SEO
+# =============================================================================
+
+lang: en
+twitter:
+  username: sudharshans2009
+
+# =============================================================================
+# Build exclusions
+# =============================================================================
 
 exclude:
   - _site
   - .jekyll-cache
   - .sass-cache
+  - node_modules
+  - vendor
+  - Gemfile
+  - Gemfile.lock
+  - README.md
+  - LICENSE
+```
