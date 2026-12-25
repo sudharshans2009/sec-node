@@ -1,3 +1,9 @@
+---
+layout: default
+title: Compiler Workflow
+nav_order: 3
+---
+
 # Compiler workflow
 
 ## Authoring inputs

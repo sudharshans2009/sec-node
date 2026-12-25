@@ -1,3 +1,9 @@
+---
+layout: default
+title: Troubleshooting
+nav_order: 8
+---
+
 # Troubleshooting
 
 Start with the exact error text, run commands from the project root, and use

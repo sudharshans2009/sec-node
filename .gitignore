@@ -6,3 +6,8 @@ dist/
 *.pem
 *.key
 *.p8
+
+# Jekyll / GitHub Pages build output
+_site/
+.jekyll-cache/
+.sass-cache/

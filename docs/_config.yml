@@ -1,0 +1,33 @@
+title: sec-node
+description: Compile, sign, and load password-encrypted ESM artifacts in Node.js and browsers
+url: "https://sudharshans2009.github.io"
+baseurl: "/sec-node"
+
+remote_theme: just-the-docs/just-the-docs
+
+plugins:
+  - jekyll-remote-theme
+  - jekyll-relative-links
+  - jekyll-seo-tag
+
+relative_links:
+  enabled: true
+  collections: false
+
+search_enabled: true
+color_scheme: light
+
+aux_links:
+  GitHub:
+    - "https://github.com/sudharshans2009/sec-node"
+aux_links_new_tab: true
+
+back_to_top: true
+back_to_top_text: "Back to top"
+
+footer_content: "sec-node · Released under the MIT License."
+
+exclude:
+  - _site
+  - .jekyll-cache
+  - .sass-cache

@@ -1,3 +1,9 @@
+---
+layout: default
+title: API & CLI Reference
+nav_order: 4
+---
+
 # API and CLI reference
 
 ## Package exports

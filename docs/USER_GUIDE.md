@@ -1,3 +1,9 @@
+---
+layout: default
+title: User Guide
+nav_order: 2
+---
+
 # SEC user guide
 
 This guide follows a project from setup through build and runtime use. For
@@ -163,7 +169,7 @@ npx sec-node check
 npx sec-node build --all
 ```
 
-See the [TypeScript integration example](../examples/typescript-demo/README.md)
+See the [TypeScript integration example](https://github.com/sudharshans2009/sec-node/blob/main/examples/typescript-demo/README.md)
 for sidecar copying and a complete build pipeline.
 
 ## Build, verify, and inspect
@@ -322,7 +328,7 @@ untrusted caller. The browser declaration exposes this shape as
 Browser users can inspect the delivered password and decrypted source and can
 bypass client-side permission checks. Use this runtime only for code and data
 appropriate to the page's user. The
-[Vite example](../examples/vite-demo/README.md) demonstrates static artifact
+[Vite example](https://github.com/sudharshans2009/sec-node/blob/main/examples/vite-demo/README.md) demonstrates static artifact
 serving and production build integration; test the deployment's CSP with Blob
 modules enabled only as narrowly as needed.
 
@@ -404,15 +410,15 @@ least-privilege design when executing code that is not fully trusted.
 
 ## Compiler integrations and examples
 
-- [Calculator demo](../examples/calculator-demo/README.md): standalone Node
+- [Calculator demo](https://github.com/sudharshans2009/sec-node/blob/main/examples/calculator-demo/README.md): standalone Node
   operation and browser UI.
-- [Multi-file calculator](../examples/multi-sec-demo/README.md): three-artifact
+- [Multi-file calculator](https://github.com/sudharshans2009/sec-node/blob/main/examples/multi-sec-demo/README.md): three-artifact
   dependency chain and missing-artifact plaintext fallback.
-- [Multiuser example](../examples/multiuser-demo/README.md): separate operation
+- [Multiuser example](https://github.com/sudharshans2009/sec-node/blob/main/examples/multiuser-demo/README.md): separate operation
   grants for viewer, editor, and administrator.
-- [TypeScript example](../examples/typescript-demo/README.md): TypeScript
+- [TypeScript example](https://github.com/sudharshans2009/sec-node/blob/main/examples/typescript-demo/README.md): TypeScript
   transpilation followed by sidecar placement and SEC compilation.
-- [Vite example](../examples/vite-demo/README.md): browser artifacts served as
+- [Vite example](https://github.com/sudharshans2009/sec-node/blob/main/examples/vite-demo/README.md): browser artifacts served as
   opaque static files.
 
 External compilers should run SEC validation/build after source transpilation

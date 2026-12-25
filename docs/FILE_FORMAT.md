@@ -1,3 +1,9 @@
+---
+layout: default
+title: File Format
+nav_order: 6
+---
+
 # SEC binary artifact format
 
 The compiler emits one opaque `SEC2` binary artifact named `<module>.sec.bin`

@@ -1,3 +1,9 @@
+---
+layout: default
+title: Security Model
+nav_order: 7
+---
+
 # Security properties and limits
 
 ## Artifact protection

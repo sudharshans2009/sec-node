@@ -12,3 +12,8 @@ sec.config.mjs
 *.key
 *.p8
 *.sec.bin
+
+# Jekyll / GitHub Pages build output
+_site/
+.jekyll-cache/
+.sass-cache/
