@@ -1,10 +1,10 @@
 # Vite browser integration
 
-This example builds two SEC artifacts and lets Vite serve them as opaque static
-files from `public/sec/`. Vite bundles only the ordinary browser app and
-`sec-node/browser`; it does not import, transform, or bundle `.sec.bin` data.
-The browser runtime fetches the calculator artifact and its arithmetic
-dependency, verifies signatures, and executes the acyclic module graph.
+This example builds the calculator and arithmetic modules into one signed SEC
+bundle in `public/sec/calculator.sec`. Vite copies the bundle as an opaque
+static asset; it only bundles the ordinary browser app and
+`sec-node/browser`, not the `.sec` payload. The browser runtime fetches the
+single bundle, verifies its signature, and executes the embedded module graph.
 
 ## Install, build, and serve
 

@@ -28,8 +28,9 @@ Expected outputs include `add(12, 3) = 15` and `divide(12, 3) = 4`. Try
 that missing dependency, then rebuild all artifacts to restore the fully secured
 chain.
 
-Both examples use `../../keys/sec-private.pem` to sign and
+This example uses `../../keys/sec-private.pem` to sign and
 `../../keys/sec-public.pem` to verify. The password is shared by the module graph.
-Each artifact still enforces its own user and operation permissions. Compiled
-`.sec.bin` files are ignored by Git. This is a local demo only; use externally
-managed signing keys and real credentials in production.
+Each artifact still enforces its own user and operation permissions. Pre-built
+demo `.sec.bin` files are checked into the repository for convenience; rebuild
+them after modifying source or sidecars. This is a local demo only; use
+externally managed signing keys and real credentials in production.

@@ -36,5 +36,28 @@ describe("SEC binary parser", () => {
       () => parseSecArtifact(Buffer.from("SEC2\0\0\0\x02{}")),
       /INVALID_RESOURCE/,
     );
+    const headerLen = artifact.readUInt32BE(4);
+    const header = JSON.parse(
+      artifact.subarray(8, 8 + headerLen).toString("utf8"),
+    );
+    const ciphertext = artifact.subarray(8 + headerLen);
+    for (const mutate of [
+      (h) => delete h.metadata.source,
+      (h) => delete h.metadata.resourceVersion,
+      (h) => delete h.policy.version,
+      (h) => delete h.policy.name,
+    ]) {
+      const brokenHeader = structuredClone(header);
+      mutate(brokenHeader);
+      const headerBytes = Buffer.from(JSON.stringify(brokenHeader), "utf8");
+      const broken = Buffer.allocUnsafe(
+        8 + headerBytes.length + ciphertext.length,
+      );
+      Buffer.from("SEC2").copy(broken, 0);
+      broken.writeUInt32BE(headerBytes.length, 4);
+      headerBytes.copy(broken, 8);
+      ciphertext.copy(broken, 8 + headerBytes.length);
+      assert.throws(() => parseSecArtifact(broken), /INVALID_RESOURCE/);
+    }
   });
 });

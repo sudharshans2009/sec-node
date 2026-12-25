@@ -18,7 +18,10 @@ const allowedFiles = new Set([
   "/examples/calculator-demo/src/calculator.sec.bin",
   "/keys/sec-public.pem",
   "/packages/sec-browser/index.js",
+  "/packages/sec-browser/module-graph.js",
   "/packages/sec-common/canonical.js",
+  "/packages/sec-common/module-facade.js",
+  "/packages/sec-common/module-linker.js",
   "/packages/sec-compiler/parser.js",
   "/node_modules/acorn/dist/acorn.mjs",
 ]);

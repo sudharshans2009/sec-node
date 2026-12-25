@@ -1,6 +1,8 @@
 # SEC binary artifact format
 
-The compiler emits one opaque `SEC2` binary artifact named `<module>.sec.bin`. It is not JavaScript source and must be opened through the SEC runtime or CLI.
+The compiler emits one opaque `SEC2` binary artifact named `<module>.sec.bin`
+(or a portable `<entry>.sec` bundle wrapping a `SEC-BUNDLE` JSON payload). It
+is not JavaScript source and must be opened through the SEC runtime or CLI.
 
 ## Layout
 
@@ -58,10 +60,26 @@ authentication tag and/or signature.
 - The JSON header may not exceed 1,000,000 bytes.
 - The current compiler emits SEC format version `2.0`; current runtimes reject
   unsupported legacy versions rather than trying to interpret them.
-- The compiler emits a 600,000-iteration PBKDF2 setting. Node currently accepts
-  600,000–2,000,000 iterations; the browser currently accepts 100,000–2,000,000.
-  Both bound the KDF work requested by an artifact. SEC-generated artifacts use
-  600,000 iterations and are accepted by both runtimes.
+- The compiler emits a 600,000-iteration PBKDF2 setting. Both the Node and
+  browser runtimes accept 600,000–2,000,000 iterations to bound the KDF work
+  requested by an artifact.
+
+## Portable bundle payload (`SEC-BUNDLE` v1.0)
+
+When built with `sec-node bundle` or `buildSecBundle()`, the encrypted payload
+inside the `SEC2` envelope is a UTF-8 JSON object with:
+
+| Field     | Contents                                                                                      |
+| --------- | --------------------------------------------------------------------------------------------- |
+| `format`  | Always `"SEC-BUNDLE"`.                                                                        |
+| `version` | Always `"1.0"`.                                                                               |
+| `entry`   | Normalized POSIX relative `.js` path matching the outer `SEC2` envelope `exports` & `policy`. |
+| `modules` | Map of normalized relative `.js` paths to `{ source, exports, policy }`.                      |
+
+Every module in `modules` carries its own `version: "2.0"` policy and must
+include the active runtime username when loaded in either Node or the browser.
+Relative static `.js` imports resolve inside `modules`; external `.sec.bin`
+imports and missing bundled `.js` dependencies are rejected.
 
 `parseSecArtifact()` checks binary structure and required field shapes; it does
 not prove the signature is trusted. `inspectSecArtifact()` is for displaying

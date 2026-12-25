@@ -12,6 +12,7 @@ import {
   parseSecPolicy,
   validateSecPolicy,
 } from "./policy.js";
+import { inspectModule } from "../sec-common/module-linker.js";
 
 export { canonicalSecJson, parseSecPolicy };
 
@@ -360,4 +361,155 @@ export function buildSecProject(
     fs.writeFileSync(output, artifact, { mode: 0o644 });
     return { file, sidecar, output };
   });
+}
+
+/**
+ * Builds every configured SEC module into one portable signed bundle.
+ * @param {object} config SEC project configuration.
+ * @param {string} entryFile Entry module path, relative to the project root or absolute.
+ * @param {{ root?: string, output?: string, password?: string, publisher?: string, privateKeyPem?: string, publicKeyPem?: string }} [options]
+ * @returns {{ entry: string, output: string, modules: number }}
+ * @throws {Error} If the entry, project modules, or bundle dependencies are invalid.
+ */
+export function buildSecBundle(
+  config,
+  entryFile,
+  {
+    root = process.cwd(),
+    output,
+    password,
+    publisher = "development",
+    privateKeyPem,
+    publicKeyPem,
+  } = {},
+) {
+  if (!entryFile) throw new Error("SEC bundle entry module is required");
+  if (typeof password !== "string" || !password) {
+    throw new Error("SEC artifact password is required");
+  }
+  if (!privateKeyPem || !publicKeyPem) {
+    throw new Error("SEC signing private and public keys are required");
+  }
+
+  const sourceDir = path.resolve(root, config.source?.directory || "./source");
+  const checked = checkSecProject(config, root);
+  const modulesByFile = new Map(checked.map((module) => [module.file, module]));
+  const entryPath = path.resolve(root, entryFile);
+  const entry = modulesByFile.get(entryPath);
+  if (!entry) {
+    throw new Error(
+      `SEC bundle entry is not a configured source file: ${path.relative(root, entryPath)}`,
+    );
+  }
+
+  const modules = Object.fromEntries(
+    checked.map(({ file, compiled }) => {
+      const sourcePath = path
+        .relative(sourceDir, file)
+        .split(path.sep)
+        .join("/");
+      return [
+        sourcePath,
+        {
+          source: compiled.source,
+          exports: compiled.exports,
+          policy: compiled.policy,
+        },
+      ];
+    }),
+  );
+  const modulePaths = new Set(Object.keys(modules));
+
+  for (const [sourcePath, module] of Object.entries(modules)) {
+    const moduleInfo = inspectModule(module.source);
+    const resolveLocalPath = (specifier) => {
+      if (
+        !specifier.startsWith(".") &&
+        !specifier.startsWith("/") &&
+        !specifier.startsWith("file:")
+      ) {
+        return undefined;
+      }
+      if (specifier.startsWith("file:")) {
+        return { isFile: true, pathname: specifier.split(/[?#]/, 1)[0] };
+      }
+      const clean = specifier.split(/[?#]/, 1)[0];
+      const normalized = clean.startsWith("/")
+        ? path.posix.normalize(clean.slice(1))
+        : path.posix.normalize(
+            path.posix.join(path.posix.dirname(sourcePath), clean),
+          );
+      return { isFile: false, pathname: normalized };
+    };
+    for (const { specifier } of moduleInfo.imports) {
+      const local = resolveLocalPath(specifier);
+      if (!local) continue;
+      if (
+        local.pathname.endsWith(".sec.bin") ||
+        (local.pathname.endsWith(".js") &&
+          (local.isFile || !modulePaths.has(local.pathname)))
+      ) {
+        throw new Error(
+          `SEC bundle dependency is not a configured source module: ${specifier} imported by ${sourcePath}`,
+        );
+      }
+    }
+    for (const { specifier } of moduleInfo.dynamicImports) {
+      const local = resolveLocalPath(specifier);
+      if (!local) continue;
+      if (
+        local.pathname.endsWith(".sec.bin") ||
+        local.pathname.endsWith(".js")
+      ) {
+        throw new Error(
+          `SEC bundles do not support relative dynamic imports: ${specifier} in ${sourcePath}`,
+        );
+      }
+    }
+  }
+
+  const bundleSource = JSON.stringify({
+    format: "SEC-BUNDLE",
+    version: "1.0",
+    entry: path.relative(sourceDir, entryPath).split(path.sep).join("/"),
+    modules,
+  });
+  const compiled = {
+    ...entry.compiled,
+    metadata: {
+      ...entry.compiled.metadata,
+      sourceHash: sha256(Buffer.from(bundleSource, "utf8")),
+    },
+    source: bundleSource,
+  };
+  const artifact = encryptAndSign(compiled, {
+    password,
+    privateKeyPem,
+    publicKeyPem,
+    publisher,
+  });
+  const outputPath = path.resolve(
+    root,
+    output ||
+      path.join(
+        config.output?.directory || "./secure",
+        `${path.basename(entryPath, path.extname(entryPath))}.sec`,
+      ),
+  );
+  const sourcePaths = new Set(
+    checked.flatMap(({ file, sidecar }) => [
+      path.resolve(file),
+      path.resolve(sidecar),
+    ]),
+  );
+  if (sourcePaths.has(outputPath)) {
+    throw new Error("SEC bundle output cannot overwrite a source or sidecar");
+  }
+  fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+  fs.writeFileSync(outputPath, artifact, { mode: 0o644 });
+  return {
+    entry: entryPath,
+    output: outputPath,
+    modules: Object.keys(modules).length,
+  };
 }

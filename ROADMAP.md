@@ -13,20 +13,18 @@ not a sandbox and does not provide real user authentication.
 - Compiler signing rejects non-Ed25519 and mismatched key pairs.
 - `npm run check` covers linting, formatting, tests, SEC validation, and a
   packed-package consumer smoke test.
-- CI tests supported Node.js versions and builds the multiuser, TypeScript, and
-  Vite examples with ephemeral signing keys.
 - Documentation describes the security boundaries and production architecture.
 
 ### Capabilities available today
 
-| Area            | Available behavior                                                                                           | Important boundary                                                                        |
-| --------------- | ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
-| Authoring       | Ordinary ESM `.js` source plus a sibling static `.sec.js` policy.                                            | Sidecars contain data only; they are not executed.                                        |
-| Compilation     | Static export/policy validation, AES-256-GCM encryption, PBKDF2-SHA-256 key derivation, and Ed25519 signing. | Builds require a matching Ed25519 pair and shared artifact password.                      |
-| Node runtime    | Signature verification, decryption, graph loading, optional auth hook, and operation facade.                 | Runs with the host process's permissions and writes temporary ESM files beside artifacts. |
-| Browser runtime | HTTPS fetch, Web Crypto verification/decryption, Blob-based ESM graph loading.                               | Browser code/passwords are visible to recipients; cycles are unsupported.                 |
-| CLI             | Init, check, build, parse, verify, exec, watch, doctor, and JSON output for supported commands.              | `parse` inspects structure; it does not authenticate the signature.                       |
-| Integrations    | Single/multi-file, multiuser, TypeScript, and Vite examples.                                                 | Demo credentials and keys are not production credentials.                                 |
+| Area            | Available behavior                                                                                                        | Important boundary                                                                        |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Authoring       | Ordinary ESM `.js` source plus a sibling static `.sec.js` policy.                                                         | Sidecars contain data only; they are not executed.                                        |
+| Compilation     | Static export/policy validation, AES-256-GCM encryption, PBKDF2-SHA-256 key derivation, and Ed25519 signing.              | Builds require a matching Ed25519 pair and shared artifact password.                      |
+| Node runtime    | Signature verification, decryption, `.sec.bin` graph and `.sec` bundle loading, optional auth hook, and operation facade. | Runs with the host process's permissions and writes temporary ESM files beside artifacts. |
+| Browser runtime | HTTPS fetch, Web Crypto verification/decryption, Blob-based `.sec.bin` graph and `.sec` bundle loading.                   | Browser code/passwords are visible to recipients; cycles are unsupported.                 |
+| CLI             | Init, check, build, bundle, parse (`inspect`), verify, exec (`run`), watch, doctor, and JSON output.                      | `parse` inspects structure; it does not authenticate the signature.                       |
+| Integrations    | Single/multi-file, multiuser, TypeScript, and Vite examples.                                                              | Demo credentials and keys are not production credentials.                                 |
 
 This table records the current product surface, not a guarantee that every
 browser, compiler, or deployment environment has been tested.

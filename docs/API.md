@@ -47,8 +47,16 @@ sec.init({
 });
 
 const api = sec.import("calculator");
+await api.ready();
 const result = await api.add(2, 3);
 ```
+
+To distribute a project's configured modules as one portable SEC artifact,
+run `sec-node bundle source/entry.js --out secure/package.sec`. Copy the
+resulting `.sec` file to the consuming project's `secure/` directory and pass
+its path to `sec.import()` in Node, or map its served URL through
+`sec-node/browser` in a browser app. Its internal static relative imports and
+module policies are included in the bundle.
 
 ### `createSecRuntime(initialOptions?)`
 
@@ -88,19 +96,23 @@ Overrides can include `username`, `password`, `trustedPublicKeyPem`,
 `authProvider`, and `artifacts`.
 
 Node reads the root artifact bytes when `import()` is called. Signature
-verification, authentication, and decryption are deferred until `ready()` or
-an operation call. A facade keeps the loaded artifact/module namespace; create
-a new facade to load a newly written artifact.
+verification, authentication, decryption, and ESM graph loading are deferred
+until `ready()` or an operation call. A facade keeps the loaded artifact/module
+namespace; create a new facade to load a newly written artifact.
 
 The Proxy supports:
 
-- `operation(...args)`: load/authorize/invoke an exported function and return a Promise
-- `ready()`: verify and decrypt the root artifact without invoking a function
+- `operation(...args)`: authorize and invoke an exported function. Before the
+  graph is loaded, this returns a Promise; after `ready()`, its return value
+  matches the export (a direct value for a synchronous export or a Promise for
+  an asynchronous one).
+- `ready()`: verify, decrypt, and load the module graph without invoking an
+  operation
 - invoking an unknown operation rejects with `SEC_OPERATION_NOT_FOUND`
 
-Invoking an operation loads its dependency graph. Methods return a Promise even
-when the source export is synchronous. `ready()` does not load dependencies or
-check a particular operation's permission.
+Calling `ready()` once during application setup lets later operation calls
+behave like ordinary calls to the ESM exports. It does not check a particular
+operation's permission; permission checks still happen on each call.
 
 ### Authentication provider
 
@@ -146,6 +158,7 @@ The browser runtime:
 - Requires Web Crypto and Blob module support.
 - Fetches with `credentials: "same-origin"`.
 - Allows `https:` and loopback `http:` for development.
+- Loads `.sec.bin` modules and self-contained `.sec` bundles as opaque assets.
 - Revokes created Blob URLs on `pagehide`.
 - Rewrites literal dynamic import dependencies during graph discovery.
 
@@ -204,11 +217,15 @@ PEM contents directly.
 
 - `getSecSourceFiles(config, root?)` returns top-level `.js` source files from
   the configured source directory, excluding `.sec.js`.
+- `compileSecSource` is an alias for `analyzeSecFile`.
 - `checkSecProject(config, root?)` validates every discovered source/sidecar
   pair and returns analyzed representations.
 - `buildSecProject(config, options?)` validates and builds all configured
   artifacts. Options include `root`, `password`, `publisher`,
   `privateKeyPem`, and `publicKeyPem`.
+- `buildSecBundle(config, entryFile, options?)` builds every configured module
+  into one portable signed `.sec` bundle. Options include `root`, `output`,
+  `password`, `publisher`, `privateKeyPem`, and `publicKeyPem`.
 - `signAndEmit(compiled, privatePath, publicPath, password)` reads key files
   and signs analyzed source for development builds.
 - `parseSecPolicy(source)` parses and validates static sidecar data without
@@ -264,26 +281,29 @@ sec-node init
 sec-node check
 sec-node build source/file.js
 sec-node build --all
-sec-node parse file.sec.bin
-sec-node verify file.sec.bin [public-key.pem]
-sec-node exec file.sec.bin --operation name [--args JSON] [--user name]
+sec-node bundle source/entry.js [--out secure/package.sec]
+sec-node parse file.sec[.bin]
+sec-node verify file.sec[.bin] [public-key.pem]
+sec-node exec file.sec[.bin] --operation name [--args JSON] [--user name]
 sec-node watch
 sec-node doctor
 ```
 
-`sec` is an alias for `sec-node`.
+`sec` is an alias for `sec-node`, `inspect` is an alias for `parse`, and `run`
+is an alias for `exec`.
 
-| Command                                | Purpose                                                                                |
-| -------------------------------------- | -------------------------------------------------------------------------------------- |
-| `init`                                 | Add missing project config, starter source/sidecar, development keys, and npm scripts. |
-| `check`                                | Validate configured source/sidecar pairs without building artifacts.                   |
-| `build file.js`                        | Build one source file.                                                                 |
-| `build --all`                          | Build top-level sources in `source.directory`.                                         |
-| `parse file.sec.bin`                   | Inspect structure/public metadata; does not verify the signature.                      |
-| `verify file.sec.bin [public-key.pem]` | Verify integrity and signature without decrypting.                                     |
-| `exec file.sec.bin ...`                | Verify, optionally authenticate, authorize, load, and invoke an operation.             |
-| `watch`                                | Build once and rebuild when sources, sidecars, or signing PEM files change.            |
-| `doctor`                               | Check project config, keys, source/policy validity, and artifact freshness.            |
+| Command                                  | Purpose                                                                                |
+| ---------------------------------------- | -------------------------------------------------------------------------------------- |
+| `init`                                   | Add missing project config, starter source/sidecar, development keys, and npm scripts. |
+| `check`                                  | Validate configured source/sidecar pairs without building artifacts.                   |
+| `build file.js`                          | Build one source file.                                                                 |
+| `build --all`                            | Build top-level sources in `source.directory`.                                         |
+| `bundle entry.js [--out file.sec]`       | Bundle all configured sources and policies into one portable `.sec` artifact.          |
+| `parse file.sec[.bin]` (`inspect`)       | Inspect structure/public metadata; does not verify the signature.                      |
+| `verify file.sec[.bin] [public-key.pem]` | Verify integrity and signature without decrypting.                                     |
+| `exec file.sec[.bin] ...` (`run`)        | Verify, optionally authenticate, authorize, load, and invoke an operation.             |
+| `watch`                                  | Build once and rebuild when sources, sidecars, or signing PEM files change.            |
+| `doctor`                                 | Check project config, keys, source/policy validity, and artifact freshness.            |
 
 The CLI resolves config and relative key paths from the current working
 directory; run it from the project root.
@@ -335,8 +355,10 @@ SEC_PASSWORD=... sec-node watch
 ```
 
 Runs an initial compiler-neutral SEC build, then watches source, sidecars, and
-signing PEM files. Rebuilt `.sec.bin` files are ignored. Watch mode exits or
-reports an actionable build error instead of falling back to plaintext.
+signing PEM files. Rebuilt `.sec.bin` files are ignored. Missing startup
+configuration (`SEC_PASSWORD` or signing keys) exits with an error; rebuild
+failures are logged to stderr while watch mode continues running rather than
+falling back to plaintext.
 
 ### `doctor`
 
@@ -344,20 +366,20 @@ reports an actionable build error instead of falling back to plaintext.
 sec-node doctor
 ```
 
-Checks source/sidecar validity, artifact presence and freshness, direct
-`.sec.js` policy references, and direct `.sec.bin` references that bypass
-`sec.import(...)`.
+Checks source/sidecar validity, artifact presence and freshness, and scans
+`source.directory` for direct `.sec.js` policy references and direct `.sec.bin`
+references that bypass `sec.import(...)`.
 
 It also checks the Node.js minimum, project ESM/config setup, and signing-key
 pair consistency. Its source scan is heuristic, not a complete static analyzer.
 
 ### JSON output
 
-`check`, `build`, `parse`, `verify`, `exec`, and `doctor` accept `--json`.
-Successful commands return `ok: true`; failures return `ok: false` and an error
-message. Success fields vary by command (`checked`, `created`, `artifact`,
-`verified`, `result`, or doctor details). `init` and `watch` do not use the same
-JSON response contract.
+`check`, `build`, `bundle`, `parse` (`inspect`), `verify`, `exec` (`run`), and
+`doctor` accept `--json`. Successful commands return `ok: true`; failures return
+`ok: false` and an error message. Success fields vary by command (`checked`,
+`created`, `entry`/`output`/`modules`, `artifact`, `verified`, `result`, or
+doctor details). `init` and `watch` do not use the same JSON response contract.
 
 For example:
 
@@ -371,14 +393,14 @@ Treat the response fields as command-specific and check `ok` before using them.
 
 ### Secret input
 
-- `SEC_PASSWORD`: artifact password for build, watch, parse, or exec; also the
-  default for Node runtime instances.
+- `SEC_PASSWORD`: artifact password for build, bundle, watch, parse, or exec;
+  also the default for Node runtime instances.
 - `--password-stdin`: reads stdin once, stripped of trailing CR/LF; supports
   one artifact when building.
 - Interactive TTY: hidden password prompt
 - `SEC_USERNAME`: exec username and Node runtime default identity
-- `SEC_SIGNING_PRIVATE_KEY`: build private key file path
-- `SEC_SIGNING_PUBLIC_KEY`: verify/runtime public key path or PEM
+- `SEC_SIGNING_PRIVATE_KEY`: build/bundle/watch private key file path
+- `SEC_SIGNING_PUBLIC_KEY`: verify/exec/runtime public key path or PEM
 
 For `exec`, `--password-stdin` supplies the artifact password only; provide the
 policy identity with `--user` or `SEC_USERNAME`.

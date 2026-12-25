@@ -10,7 +10,7 @@
     "sec:parse": "node ../../packages/sec-compiler/cli.js parse",
     "sec:verify": "node ../../packages/sec-compiler/cli.js verify",
     "sec:exec": "node ../../packages/sec-compiler/cli.js exec",
-    "sec:watch": "sec-node watch",
-    "sec:doctor": "sec-node doctor"
+    "sec:watch": "node ../../packages/sec-compiler/cli.js watch",
+    "sec:doctor": "node ../../packages/sec-compiler/cli.js doctor"
   }
 }

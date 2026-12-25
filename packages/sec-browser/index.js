@@ -4,10 +4,6 @@
  */
 
 import { canonicalSecJson } from "../sec-common/canonical.js";
-import {
-  inspectModule,
-  rewriteModuleSource,
-} from "../sec-common/module-linker.js";
 import { buildSecModuleGraph } from "./module-graph.js";
 import { parseSecArtifact } from "../sec-compiler/parser.js";
 
@@ -23,6 +19,18 @@ const defaults = {};
 function decodeBase64(value) {
   const binary = atob(value);
   return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+}
+
+/**
+ * Encodes UTF-8 text as base64.
+ * @param {string} value UTF-8 string.
+ * @returns {string} Base64-encoded text.
+ */
+function encodeBase64Utf8(value) {
+  const bytes = encoder.encode(value);
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary);
 }
 
 /**
@@ -139,7 +147,7 @@ async function decryptArtifact(artifact, password) {
   if (!password) throw new Error("SEC artifact password is required");
   if (
     !Number.isInteger(artifact.encryption.iterations) ||
-    artifact.encryption.iterations < 100_000 ||
+    artifact.encryption.iterations < 600_000 ||
     artifact.encryption.iterations > 2_000_000
   ) {
     throw new Error("SEC artifact KDF settings are outside allowed bounds");
@@ -200,7 +208,9 @@ function createSecResource(url, options = {}) {
       artifactUrl.protocol !== "https:" &&
       !(
         artifactUrl.protocol === "http:" &&
-        ["localhost", "127.0.0.1", "::1"].includes(artifactUrl.hostname)
+        ["localhost", "127.0.0.1", "::1", "[::1]"].includes(
+          artifactUrl.hostname,
+        )
       )
     ) {
       throw new Error(
@@ -265,28 +275,22 @@ function createSecResource(url, options = {}) {
   };
 
   /**
-   * Resolves the logical source URL stored beside an artifact.
-   * @param {{ artifact: object, artifactUrl: URL }} resource Loaded artifact data.
-   * @returns {string} Logical source URL.
-   */
-  const logicalSourceUrl = ({ artifact, artifactUrl }) => {
-    const sourceName = artifact.metadata.source.split(/[\\/]/).at(-1);
-    return new URL(sourceName, artifactUrl).href;
-  };
-
-  /**
    * Creates and imports browser Blob modules for a verified SEC graph.
    * @param {{ artifact: object, artifactUrl: URL, source: string }} root Root graph module.
    * @returns {Promise<object>} Imported ESM namespace.
    */
   const loadBrowserGraph = async (root) => {
+    const isNode = typeof process !== "undefined" && process.versions?.node;
     const createdUrls = [];
     try {
       const rootUrl = await buildSecModuleGraph(root, {
         fetchSecArtifact,
         username: settings.username,
-        /** @param {string} source Module source for a Blob URL. @returns {string} */
+        /** @param {string} source Module source for a Blob or data URL. @returns {string} */
         createModuleUrl(source) {
+          if (isNode) {
+            return `data:text/javascript;base64,${encodeBase64Utf8(source)}`;
+          }
           const blobUrl = URL.createObjectURL(
             new Blob([source], { type: "text/javascript" }),
           );
@@ -295,13 +299,15 @@ function createSecResource(url, options = {}) {
         },
       });
       const namespace = await import(rootUrl);
-      moduleBlobUrls.push(...createdUrls);
-      /** Releases Blob URLs created for this graph. @returns {void} */
-      const release = () => {
-        for (const blobUrl of moduleBlobUrls.splice(0))
-          URL.revokeObjectURL(blobUrl);
-      };
-      globalThis.addEventListener?.("pagehide", release, { once: true });
+      if (createdUrls.length) {
+        moduleBlobUrls.push(...createdUrls);
+        /** Releases Blob URLs created for this graph. @returns {void} */
+        const release = () => {
+          for (const blobUrl of moduleBlobUrls.splice(0))
+            URL.revokeObjectURL(blobUrl);
+        };
+        globalThis.addEventListener?.("pagehide", release, { once: true });
+      }
       return namespace;
     } catch (error) {
       for (const blobUrl of createdUrls) URL.revokeObjectURL(blobUrl);
@@ -314,30 +320,6 @@ function createSecResource(url, options = {}) {
     if (!modulePromise) {
       modulePromise = (async () => {
         const root = await loadArtifact();
-        if (typeof process !== "undefined" && process.versions?.node) {
-          const moduleInfo = inspectModule(root.source);
-          const rewritten = rewriteModuleSource(root.source, moduleInfo, {
-            logicalUrl: logicalSourceUrl(root),
-            /**
-             * Resolves local imports relative to the artifact's logical source.
-             * @param {string} specifier Original import specifier.
-             * @returns {string} Resolved specifier.
-             */
-            resolveSpecifier(specifier) {
-              if (specifier.startsWith("node:")) {
-                throw new Error(
-                  `Node built-in module is unavailable in browsers: ${specifier}`,
-                );
-              }
-              if (!specifier.startsWith(".") && !specifier.startsWith("/")) {
-                return specifier;
-              }
-              return new URL(specifier, logicalSourceUrl(root)).href;
-            },
-          });
-          const encoded = btoa(unescape(encodeURIComponent(rewritten)));
-          return import(`data:text/javascript;base64,${encoded}`);
-        }
         return loadBrowserGraph(root);
       })();
     }
@@ -364,9 +346,7 @@ function createSecResource(url, options = {}) {
       const invoke = async (...args) => {
         const { artifact } = await loadArtifact();
         const grants = artifact.policy.users?.[settings.username];
-        const permissions = Array.isArray(grants)
-          ? grants
-          : grants?.permissions || [];
+        const permissions = Array.isArray(grants) ? grants : [];
         if (!permissions.includes("*") && !permissions.includes(operation)) {
           throw new Error(
             `SEC permission denied for ${settings.username}: ${operation}`,

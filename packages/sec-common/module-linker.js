@@ -17,17 +17,26 @@ import { parse } from "acorn";
  */
 
 /**
- * Adds all binding names declared by an identifier, object, or array pattern.
+ * Adds all binding names declared by an identifier, assignment, rest, object, or array pattern.
  * @param {object} pattern Acorn binding-pattern node.
  * @param {string[]} names Destination array for binding names.
  * @returns {void}
  */
-function addPatternNames(pattern, names) {
+export function addPatternNames(pattern, names) {
+  if (!pattern) return;
   if (pattern.type === "Identifier") {
     names.push(pattern.name);
+  } else if (pattern.type === "AssignmentPattern") {
+    addPatternNames(pattern.left, names);
+  } else if (pattern.type === "RestElement") {
+    addPatternNames(pattern.argument, names);
   } else if (pattern.type === "ObjectPattern") {
     for (const property of pattern.properties) {
-      addPatternNames(property.value, names);
+      if (property.type === "RestElement") {
+        addPatternNames(property.argument, names);
+      } else {
+        addPatternNames(property.value, names);
+      }
     }
   } else if (pattern.type === "ArrayPattern") {
     for (const element of pattern.elements) {
@@ -146,37 +155,39 @@ export function rewriteModuleSource(
       value: JSON.stringify(resolveSpecifier(specifier, true)),
     })),
   ];
-  const visited = new Set();
-  /** @param {object} node AST node to inspect. */
-  const visit = (node) => {
-    if (!node || typeof node !== "object" || visited.has(node)) return;
-    visited.add(node);
-    if (
-      node.type === "MemberExpression" &&
-      node.object?.type === "MetaProperty" &&
-      node.object.meta.name === "import" &&
-      node.object.property.name === "meta" &&
-      ((node.computed &&
-        node.property.type === "Literal" &&
-        node.property.value === "url") ||
-        (!node.computed && node.property.name === "url"))
-    ) {
-      replacements.push({
-        start: node.start,
-        end: node.end,
-        value: JSON.stringify(logicalUrl),
-      });
-      return;
-    }
-    for (const value of Object.values(node)) {
-      if (Array.isArray(value)) {
-        for (const child of value) visit(child);
-      } else if (value && typeof value === "object") {
-        visit(value);
+  if (logicalUrl !== undefined) {
+    const visited = new Set();
+    /** @param {object} node AST node to inspect. */
+    const visit = (node) => {
+      if (!node || typeof node !== "object" || visited.has(node)) return;
+      visited.add(node);
+      if (
+        node.type === "MemberExpression" &&
+        node.object?.type === "MetaProperty" &&
+        node.object.meta.name === "import" &&
+        node.object.property.name === "meta" &&
+        ((node.computed &&
+          node.property.type === "Literal" &&
+          node.property.value === "url") ||
+          (!node.computed && node.property.name === "url"))
+      ) {
+        replacements.push({
+          start: node.start,
+          end: node.end,
+          value: JSON.stringify(logicalUrl),
+        });
+        return;
       }
-    }
-  };
-  visit(moduleInfo.ast);
+      for (const value of Object.values(node)) {
+        if (Array.isArray(value)) {
+          for (const child of value) visit(child);
+        } else if (value && typeof value === "object") {
+          visit(value);
+        }
+      }
+    };
+    visit(moduleInfo.ast);
+  }
   replacements.sort((left, right) => right.start - left.start);
 
   let rewritten = source;

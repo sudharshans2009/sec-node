@@ -95,7 +95,13 @@ function validateBinaryArtifact(artifact) {
     !/^[a-f0-9]{64}$/.test(artifact.ciphertextHash) ||
     typeof metadata?.name !== "string" ||
     !metadata.name ||
+    typeof metadata.resourceVersion !== "string" ||
+    typeof metadata.source !== "string" ||
+    !metadata.source ||
     !/^[a-f0-9]{64}$/.test(metadata.sourceHash) ||
+    policy?.version !== "2.0" ||
+    typeof policy.name !== "string" ||
+    !policy.name ||
     !policy?.users ||
     typeof policy.users !== "object" ||
     Array.isArray(policy.users) ||
@@ -139,7 +145,7 @@ export function parseSecArtifact(secCode) {
 /**
  * Returns safe-to-display metadata for a parsed SEC artifact.
  * @param {import("../../types/parser.d.ts").ParsedSecArtifact} artifact Parsed artifact.
- * @returns {Record<string, unknown>} Public artifact summary.
+ * @returns {import("../../types/index.d.ts").ArtifactInspection} Public artifact summary.
  */
 export function inspectSecArtifact(artifact) {
   const encoded = artifact.encryption.ciphertext;

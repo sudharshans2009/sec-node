@@ -1,10 +1,11 @@
 # SEC documentation
 
-SEC is an importable JavaScript package and CLI for compiling ordinary ESM source with a separate static security policy. The build output is a signed, encrypted `.sec.bin` artifact.
+SEC is an importable JavaScript package and CLI for compiling ordinary ESM source with a separate static security policy. The build output is a signed, encrypted `.sec.bin` module artifact or a portable single-file `.sec` bundle.
 
 ## Project layout
 
 - `packages/sec-compiler/`: sidecar/source analysis, binary parser, encryption, signing, and CLI
+- `packages/sec-common/`: canonical JSON, Acorn module inspection/rewriting, and runtime permission facades
 - `packages/sec-management/`: Node.js `sec.init()` and `sec.import()` runtime, verification, decryption, and execution
 - `packages/sec-browser/`: browser fetch, Web Crypto verification/decryption, and ESM runtime
 - `types/`: public TypeScript declarations for package entry points
@@ -38,4 +39,4 @@ For a new ESM project, run `npm init -y`, `npm pkg set type=module`, `npm instal
 
 The `.sec.js` sidecar is parsed as static data; it is never imported or evaluated. The username selects policy permissions and does not independently authenticate a person. See the security guide before using SEC with untrusted code or browser-delivered secrets.
 
-For multi-file projects, ordinary relative `.js` imports prefer a sibling `.sec.bin` when present and otherwise resolve to the original JavaScript file. Graph credentials are shared, policies remain per artifact, and a present-but-invalid SEC dependency fails closed. Node supports cyclic graphs; browser graphs must be acyclic. See [the compiler workflow](./docs/COMPILER.md#multiple-sec-modules) for exact resolution and `import.meta.url` behavior.
+For multi-file projects, ordinary relative `.js` imports prefer a sibling `.sec.bin` when present and otherwise resolve to the original JavaScript file. Alternatively, `sec-node bundle` packages all configured modules and policies into one portable `.sec` bundle. Graph credentials are shared, policies remain per artifact/module, and a present-but-invalid SEC dependency fails closed. Node supports cyclic graphs; browser graphs must be acyclic. See [the compiler workflow](./docs/COMPILER.md#multiple-sec-modules) for exact resolution and `import.meta.url` behavior.

@@ -104,18 +104,32 @@ npm run sec:build
 
 The example's `sec.config.js` reads the source/sidecar pair from `examples/calculator-demo/src/` and directs output to that same directory as `calculator.sec.bin`. Keeping the artifact beside its source preserves relative ESM import resolution. Build all configured sources with `npx sec-node build --all`; validate their source/sidecar pairs with `npx sec-node check`.
 
+To distribute all configured project modules as one portable SEC artifact,
+select the public entry module and output path:
+
+```sh
+SEC_PASSWORD="$SEC_PASSWORD" npx sec-node bundle \
+  source/calculator.js --out secure/calculator.sec
+```
+
+Copy `calculator.sec` to another project's `secure/` folder and load it with
+`sec.import("./secure/calculator.sec")` in Node, or with
+`sec-node/browser` in a browser app. After `await calculator.ready()`, its
+entry exports are available like other SEC modules. Internal static relative
+JavaScript imports and each module's permissions are bundled with it.
+
 ### Multiple SEC modules
 
 Write ordinary relative imports in source, for example `import { multiply } from "./calc-util.js"`. When the graph loads, SEC checks for `calc-util.sec.bin` beside the logical source path first; if that artifact is absent, it uses `calc-util.js`. A present but invalid, unauthorized, or undecryptable `.sec.bin` is a hard error, not a plaintext fallback. All SEC artifacts in the graph use the same password and trusted public key, while each artifact keeps its own user and operation policy.
 
-Node supports static SEC imports and named re-exports, including cycles. The browser supports acyclic SEC graphs and reports `SEC_BROWSER_CIRCULAR_IMPORT_UNSUPPORTED` for cycles. Browser literal dynamic dependencies are fetched when the root graph is loaded; Node dynamic imports of SEC files should use explicit `sec.import()` composition instead. `import.meta.url` points to the source filename rebased beside the artifact, so moving the artifact and matching dependency layout preserves relative paths. `sec.import()` remains an asynchronous callable-method facade; `.sec.bin` is not a native JavaScript import format.
+Node supports static SEC imports and named re-exports, including cycles. The browser supports acyclic SEC graphs and reports `SEC_BROWSER_CIRCULAR_IMPORT_UNSUPPORTED` for cycles. Browser literal dynamic dependencies are fetched when the root graph is loaded; Node dynamic imports of SEC files should use explicit `sec.import()` composition instead. `import.meta.url` points to the source filename rebased beside the artifact, so moving the artifact and matching dependency layout preserves relative paths. In Node, call `await api.ready()` once to load the graph; afterward, synchronous exports return synchronously and asynchronous exports return promises, like ordinary ESM functions. SEC artifacts, including `.sec` bundles and `.sec.bin` modules, are not native JavaScript import formats.
 
 ## Use from Node.js
 
 Run the packaged calculator example with the demo user's password:
 
 ```sh
-node examples/calculator-demo/node.js
+SEC_PASSWORD=demo-password node examples/calculator-demo/node.js
 ```
 
 It uses `root` / `demo-password` and the standalone `calculator.sec.bin` artifact.
@@ -140,6 +154,7 @@ sec.init({
 });
 
 const calculator = sec.import("calculator");
+await calculator.ready();
 console.log(await calculator.add(2, 3));
 ```
 
@@ -181,11 +196,16 @@ Browser APIs cannot load `sec://` URLs; serve the artifact at an HTTPS URL. Brow
 npx sec-node init
 npm run sec:check
 npm run sec:build
+npx sec-node bundle source/calculator.js --out secure/calculator.sec
+npx sec-node watch
+npx sec-node doctor
 npx sec-node parse examples/calculator-demo/src/calculator.sec.bin
 npx sec-node verify examples/calculator-demo/src/calculator.sec.bin /path/to/sec-public.pem
 npx sec-node exec examples/calculator-demo/src/calculator.sec.bin \
   --operation add --user root --args '[12,3]'
 ```
+
+`inspect` is an alias for `parse`, and `run` is an alias for `exec`.
 
 Use `--password-stdin` to read the artifact password from stdin without echoing it. `SEC_PASSWORD` can provide the password from a secret manager. Avoid command-line password arguments. `sec-node exec` checks the signature, decrypts the source, enforces the declared export permission, imports the ESM module, and calls the selected export.
 

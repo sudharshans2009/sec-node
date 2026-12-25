@@ -53,13 +53,13 @@ files are present. The temporary directory is removed after the check.
 
 `npm publish` also runs `npm run validate` through `prepublishOnly`.
 
-## Continuous integration
+## Validation workflow
 
-The CI test job runs `npm run check` on Node.js 20, 22, and 24. A separate
-integration job generates ephemeral Ed25519 keys and builds the multiuser,
-TypeScript, and Vite examples on Node.js 22; it runs the Node examples and
-produces the Vite production bundle. These keys and example passwords are
-disposable test values, not production secrets.
+Run `npm run check` locally on supported Node.js versions (20.6+, 22, and 24).
+No `.github/` CI workflow is currently checked into this repository. When
+testing examples manually, generate ephemeral Ed25519 keys or use the local
+development keys to build the multiuser, TypeScript, and Vite examples. These
+keys and example passwords are disposable test values, not production secrets.
 
 Before changing SEC2 fields or signing behavior, run the full checks and update
 both runtime implementations, parser validation, format documentation, and
@@ -107,10 +107,12 @@ Development initialization creates a throwaway Ed25519 pair. For releases:
 
 ## Adding compiler behavior
 
-Changes to policy or source analysis should land in:
+Changes to policy, source analysis, artifact format, or CLI commands should land in:
 
 - `packages/sec-compiler/policy.js`
 - `packages/sec-compiler/compiler.js`
+- `packages/sec-compiler/parser.js`
+- `packages/sec-compiler/cli.js`
 - `packages/sec-common/module-linker.js`
 
 Keep sidecar parsing static. Do not import or `eval()` policy source.
@@ -119,7 +121,9 @@ Keep sidecar parsing static. Do not import or `eval()` policy source.
 
 Node behavior belongs in `packages/sec-management/management.js`. Browser behavior
 belongs in `packages/sec-browser/index.js` and `packages/sec-browser/module-graph.js`.
-Common graph rewriting belongs in `packages/sec-common/module-linker.js`.
+Common graph rewriting, canonical JSON, and facade generation belong in
+`packages/sec-common/module-linker.js`, `packages/sec-common/canonical.js`, and
+`packages/sec-common/module-facade.js`.
 
 Keep Node and browser cryptographic envelope rules identical. If format fields change,
 update parser validation, both runtimes, `FILE_FORMAT.md`, and tests together.

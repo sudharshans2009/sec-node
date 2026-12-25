@@ -227,6 +227,60 @@ describe("SEC browser runtime", () => {
     assert.match(plainSources[0], /"https:\/\/example\.test\/app\/calc\.js"/);
   });
 
+  it("resolves bundled modules from one browser artifact", async () => {
+    const rootPolicy = {
+      version: "2.0",
+      name: "calculator",
+      users: { root: ["calculate"] },
+    };
+    const root = graphRecord(
+      JSON.stringify({
+        format: "SEC-BUNDLE",
+        version: "1.0",
+        entry: "calculator.js",
+        modules: {
+          "calculator.js": {
+            source: `import { addOffset } from "./math.js";
+              export function calculate(value) { return addOffset(value); }`,
+            exports: ["calculate"],
+            policy: rootPolicy,
+          },
+          "math.js": {
+            source: `export function addOffset(value) { return value + 5; }`,
+            exports: ["addOffset"],
+            policy: {
+              version: "2.0",
+              name: "math",
+              users: { root: ["addOffset"] },
+            },
+          },
+        },
+      }),
+      "calculator.js",
+      "https://example.test/secure/calculator.sec",
+      ["calculate"],
+    );
+    root.artifact.exports = ["calculate"];
+    root.artifact.policy = rootPolicy;
+    const sources = [];
+
+    const rootUrl = await buildSecModuleGraph(root, {
+      username: "root",
+      async fetchSecArtifact() {
+        throw new Error("The bundle should not fetch external artifacts");
+      },
+      createModuleUrl(source) {
+        const url = `blob:bundle/${sources.length}`;
+        sources.push({ url, source });
+        return url;
+      },
+    });
+
+    assert.equal(rootUrl, "blob:bundle/3");
+    assert.match(sources[2].source, /from "blob:bundle\/1"/);
+    assert.match(sources[1].source, /const __secPermissions = \["addOffset"\]/);
+  });
+
   it("rejects cyclic browser SEC graphs instead of producing broken Blob links", async () => {
     const root = graphRecord(
       `import { other } from "./other.js";
@@ -256,5 +310,142 @@ describe("SEC browser runtime", () => {
       }),
       /SEC_BROWSER_CIRCULAR_IMPORT_UNSUPPORTED/,
     );
+  });
+
+  it("allows IPv6 loopback URLs, enforces 600k KDF minimum, and loads a .sec bundle in Node", async () => {
+    const { privateKey, publicKey } = crypto.generateKeyPairSync("ed25519");
+    const privatePem = privateKey
+      .export({ type: "pkcs8", format: "pem" })
+      .toString();
+    const publicPem = publicKey
+      .export({ type: "spki", format: "pem" })
+      .toString();
+    const fs = await import("node:fs");
+    const os = await import("node:os");
+    const path = await import("node:path");
+    const { buildSecBundle } =
+      await import("../packages/sec-compiler/compiler.js");
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sec-browser-bundle-"));
+    const src = path.join(dir, "src");
+    fs.mkdirSync(src, { recursive: true });
+    fs.writeFileSync(
+      path.join(src, "entry.js"),
+      `import { inc } from "./helper.js"; export function calc(x) { return inc(x); }`,
+    );
+    fs.writeFileSync(
+      path.join(src, "entry.sec.js"),
+      `export default { version: "2.0", name: "entry", users: { root: { permissions: ["calc"] } } };`,
+    );
+    fs.writeFileSync(
+      path.join(src, "helper.js"),
+      `export function inc(x) { return x + 1; }`,
+    );
+    fs.writeFileSync(
+      path.join(src, "helper.sec.js"),
+      `export default { version: "2.0", name: "helper", users: { root: { permissions: ["inc"] } } };`,
+    );
+    const built = buildSecBundle(
+      { source: { directory: "./src" }, output: { directory: "./out" } },
+      "src/entry.js",
+      {
+        root: dir,
+        privateKeyPem: privatePem,
+        publicKeyPem: publicPem,
+        password: "root-password",
+      },
+    );
+    const bundleBytes = fs.readFileSync(built.output);
+    const previousCrypto = Object.getOwnPropertyDescriptor(
+      globalThis,
+      "crypto",
+    );
+    const previousFetch = Object.getOwnPropertyDescriptor(globalThis, "fetch");
+    Object.defineProperty(globalThis, "crypto", {
+      configurable: true,
+      value: crypto.webcrypto,
+    });
+    Object.defineProperty(globalThis, "fetch", {
+      configurable: true,
+      value: async () => new Response(bundleBytes, { status: 200 }),
+    });
+    try {
+      const api = browserSec.import("http://[::1]:4173/out/entry.sec", {
+        username: "root",
+        password: "root-password",
+        trustedPublicKeyPem: publicPem,
+      });
+      await api.ready();
+      assert.equal(await api.calc(4), 5);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+      for (const [name, descriptor] of [
+        ["crypto", previousCrypto],
+        ["fetch", previousFetch],
+      ]) {
+        if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+        else delete globalThis[name];
+      }
+    }
+
+    const headerLen = bundleBytes.readUInt32BE(4);
+    const header = JSON.parse(
+      bundleBytes.subarray(8, 8 + headerLen).toString("utf8"),
+    );
+    const ciphertext = bundleBytes.subarray(8 + headerLen);
+    header.encryption.iterations = 500_000;
+    const { canonicalSecJson } =
+      await import("../packages/sec-common/canonical.js");
+    const signedPayload = canonicalSecJson({
+      format: header.format,
+      version: header.version,
+      metadata: header.metadata,
+      exports: header.exports,
+      policy: header.policy,
+      encryption: header.encryption,
+      ciphertextHash: header.ciphertextHash,
+    });
+    header.manifest.signedPayload = signedPayload;
+    header.manifest.integrity = crypto
+      .createHash("sha256")
+      .update(signedPayload)
+      .digest("hex");
+    header.manifest.signature = crypto
+      .sign(null, Buffer.from(signedPayload), privateKey)
+      .toString("base64");
+    const headerBytes = Buffer.from(JSON.stringify(header), "utf8");
+    const lowKdf = Buffer.allocUnsafe(
+      8 + headerBytes.length + ciphertext.length,
+    );
+    Buffer.from("SEC2").copy(lowKdf, 0);
+    lowKdf.writeUInt32BE(headerBytes.length, 4);
+    headerBytes.copy(lowKdf, 8);
+    ciphertext.copy(lowKdf, 8 + headerBytes.length);
+    Object.defineProperty(globalThis, "crypto", {
+      configurable: true,
+      value: crypto.webcrypto,
+    });
+    Object.defineProperty(globalThis, "fetch", {
+      configurable: true,
+      value: async () => new Response(lowKdf, { status: 200 }),
+    });
+    try {
+      const lowApi = browserSec.import("http://127.0.0.1:4173/low.sec", {
+        username: "root",
+        password: "root-password",
+        trustedPublicKeyPem: publicPem,
+      });
+      await assert.rejects(
+        lowApi.ready(),
+        /KDF settings are outside allowed bounds/,
+      );
+    } finally {
+      for (const [name, descriptor] of [
+        ["crypto", previousCrypto],
+        ["fetch", previousFetch],
+      ]) {
+        if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+        else delete globalThis[name];
+      }
+    }
   });
 });

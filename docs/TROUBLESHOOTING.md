@@ -149,6 +149,18 @@ The browser runtime currently requires an acyclic SEC dependency graph. Break
 the cycle by extracting shared code into a lower-level module or use the Node
 runtime where cyclic SEC graphs are supported.
 
+### `SEC_BUNDLE_INVALID`, `SEC_BUNDLE_DEPENDENCY_NOT_FOUND`, or `SEC_BUNDLE_EXTERNAL_SEC_IMPORT_UNSUPPORTED`
+
+- `SEC_BUNDLE_INVALID`: the encrypted `SEC-BUNDLE` payload is malformed, uses
+  an invalid relative path, or disagrees with the outer signed entry's exports
+  or policy. Rebuild the bundle with `sec-node bundle`.
+- `SEC_BUNDLE_DEPENDENCY_NOT_FOUND`: a module inside the bundle imports a
+  relative `.js` file that was not included in the configured source directory.
+  Include that module and its sidecar, then rebuild.
+- `SEC_BUNDLE_EXTERNAL_SEC_IMPORT_UNSUPPORTED`: a module inside the bundle
+  imports an external `.sec.bin` artifact. Keep all bundled dependencies as
+  configured `.js` sources inside the bundle.
+
 ### Node reports `EACCES` or `EROFS` while loading an artifact
 
 The Node runtime writes temporary mode-`0600` ESM files beside artifacts so

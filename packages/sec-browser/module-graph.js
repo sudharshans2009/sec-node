@@ -8,6 +8,86 @@ import {
   rewriteModuleSource,
 } from "../sec-common/module-linker.js";
 import { createModuleFacadeSource } from "../sec-common/module-facade.js";
+import { canonicalSecJson } from "../sec-common/canonical.js";
+
+/**
+ * Parses and validates a decrypted SEC bundle.
+ * @param {string} source Decrypted artifact source.
+ * @param {object} artifact Signed bundle artifact.
+ * @param {string} username Active SEC identity.
+ * @param {URL} artifactUrl URL of the bundle file.
+ * @returns {{ entryUrl: string, modules: Map<string, object> }|undefined}
+ * @throws {Error} If the bundle is malformed or omits the active user.
+ */
+function parseSecBundle(source, artifact, username, artifactUrl) {
+  let bundle;
+  try {
+    bundle = JSON.parse(source);
+  } catch {
+    return undefined;
+  }
+  if (!bundle || typeof bundle !== "object" || bundle.format !== "SEC-BUNDLE") {
+    return undefined;
+  }
+  if (
+    bundle.version !== "1.0" ||
+    typeof bundle.entry !== "string" ||
+    !bundle.modules ||
+    typeof bundle.modules !== "object" ||
+    Array.isArray(bundle.modules)
+  ) {
+    throw new Error("SEC_BUNDLE_INVALID");
+  }
+
+  const modules = new Map();
+  const baseUrl = new URL(".", artifactUrl);
+  for (const [modulePath, module] of Object.entries(bundle.modules)) {
+    if (
+      !modulePath ||
+      modulePath.includes("\\") ||
+      modulePath.startsWith("/") ||
+      modulePath
+        .split("/")
+        .some((part) => !part || part === "." || part === "..") ||
+      !modulePath.endsWith(".js") ||
+      !module ||
+      typeof module !== "object" ||
+      typeof module.source !== "string" ||
+      !Array.isArray(module.exports) ||
+      module.exports.some((name) => typeof name !== "string" || !name) ||
+      module.policy?.version !== "2.0" ||
+      typeof module.policy.name !== "string" ||
+      !module.policy.name ||
+      !module.policy.users ||
+      typeof module.policy.users !== "object" ||
+      Array.isArray(module.policy.users) ||
+      Object.values(module.policy.users).some(
+        (permissions) =>
+          !Array.isArray(permissions) ||
+          permissions.some(
+            (permission) => typeof permission !== "string" || !permission,
+          ),
+      )
+    ) {
+      throw new Error("SEC_BUNDLE_INVALID");
+    }
+    if (!Object.hasOwn(module.policy.users, username)) {
+      throw new Error("SEC user not found");
+    }
+    const moduleUrl = new URL(modulePath, baseUrl).href;
+    modules.set(moduleUrl, { ...module, path: modulePath, url: moduleUrl });
+  }
+
+  const entry = modules.get(new URL(bundle.entry, baseUrl).href);
+  if (
+    !entry ||
+    canonicalSecJson(entry.exports) !== canonicalSecJson(artifact.exports) ||
+    canonicalSecJson(entry.policy) !== canonicalSecJson(artifact.policy)
+  ) {
+    throw new Error("SEC_BUNDLE_INVALID");
+  }
+  return { entryUrl: entry.url, modules };
+}
 
 /**
  * Discovers a browser-compatible SEC dependency graph and creates its facades.
@@ -24,6 +104,29 @@ export async function buildSecModuleGraph(
   { fetchSecArtifact, username, createModuleUrl },
 ) {
   const records = new Map();
+  const bundle = parseSecBundle(
+    root.source,
+    root.artifact,
+    username,
+    root.artifactUrl,
+  );
+  const bundleArtifact = root.artifact;
+  const bundleModules = bundle?.modules || new Map();
+  if (bundle) {
+    const entry = bundleModules.get(bundle.entryUrl);
+    root = {
+      ...root,
+      artifact: {
+        ...root.artifact,
+        metadata: { ...root.artifact.metadata, source: entry.path },
+        exports: entry.exports,
+        policy: entry.policy,
+      },
+      source: entry.source,
+      logicalUrl: entry.url,
+      bundlePath: entry.url,
+    };
+  }
 
   /**
    * Resolves the original source URL associated with an artifact.
@@ -42,13 +145,13 @@ export async function buildSecModuleGraph(
    * @returns {Promise<object>} Graph record for this module.
    */
   const discover = async (artifactUrl, loaded) => {
-    const key = artifactUrl.href;
+    const key = loaded?.bundlePath || artifactUrl.href;
     const cached = records.get(key);
     if (cached) return cached;
     const moduleData = loaded || (await fetchSecArtifact(artifactUrl));
     const record = {
       ...moduleData,
-      logicalUrl: logicalSourceUrl(moduleData),
+      logicalUrl: moduleData.logicalUrl || logicalSourceUrl(moduleData),
       moduleInfo: inspectModule(moduleData.source),
       resolvedSpecifiers: new Map(),
     };
@@ -66,6 +169,35 @@ export async function buildSecModuleGraph(
       }
       if (!specifier.startsWith(".") && !specifier.startsWith("/")) continue;
       const targetUrl = new URL(specifier, record.logicalUrl);
+      if (bundle) {
+        if (targetUrl.pathname.endsWith(".sec.bin")) {
+          throw new Error("SEC_BUNDLE_EXTERNAL_SEC_IMPORT_UNSUPPORTED");
+        }
+        const embeddedModule = bundleModules.get(targetUrl.href);
+        if (embeddedModule) {
+          const dependency = await discover(targetUrl, {
+            artifact: {
+              ...bundleArtifact,
+              metadata: {
+                ...bundleArtifact.metadata,
+                source: embeddedModule.path,
+              },
+              exports: embeddedModule.exports,
+              policy: embeddedModule.policy,
+            },
+            artifactUrl: targetUrl,
+            source: embeddedModule.source,
+            logicalUrl: embeddedModule.url,
+            bundlePath: embeddedModule.url,
+          });
+          record.resolvedSpecifiers.set(specifier, dependency);
+        } else if (targetUrl.pathname.endsWith(".js")) {
+          throw new Error(`SEC_BUNDLE_DEPENDENCY_NOT_FOUND: ${specifier}`);
+        } else {
+          record.resolvedSpecifiers.set(specifier, targetUrl.href);
+        }
+        continue;
+      }
       if (targetUrl.pathname.endsWith(".sec.bin")) {
         const dependency = await discover(targetUrl);
         record.resolvedSpecifiers.set(specifier, dependency);

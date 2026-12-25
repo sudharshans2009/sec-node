@@ -50,10 +50,10 @@ authentication; the example supplies each identity directly.
 ## Compiler integrations
 
 - [TypeScript integration](./typescript-demo/README.md) compiles `.ts` sources
-  with `tsc`, copies static SEC sidecars beside emitted JavaScript, builds SEC
-  artifacts, and executes the secured graph in Node.
+  with `tsc`, copies static SEC sidecars beside emitted JavaScript, bundles the
+  configured modules into one `.sec` file, and executes it in Node.
 - [Vite integration](./vite-demo/README.md) builds a browser app and serves
-  `.sec.bin` artifacts as opaque files through Vite's `public/` directory.
+  a single `.sec` bundle as an opaque file through Vite's `public/` directory.
 
 Each compiler integration has its own `package.json` and lockfile. Run
 `npm install` inside the relevant example folder; compiler dependencies are not

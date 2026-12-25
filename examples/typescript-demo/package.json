@@ -5,7 +5,7 @@
   "scripts": {
     "transpile": "tsc --project tsconfig.json && node scripts/copy-sidecars.js",
     "sec:check": "node ../../packages/sec-compiler/cli.js check",
-    "sec:build": "node ../../packages/sec-compiler/cli.js build --all",
+    "sec:build": "node ../../packages/sec-compiler/cli.js bundle dist/secure/calculator.js --out dist/secure/calculator.sec",
     "build": "npm run transpile && npm run sec:check && npm run sec:build",
     "start": "node run.js",
     "demo": "npm run build && npm start"

@@ -19,7 +19,7 @@ button.addEventListener("click", async () => {
       username: "root",
       password: passwordInput.value,
       trustedPublicKeyPem,
-      artifacts: { calculator: "/sec/calculator.sec.bin" },
+      artifacts: { calculator: "/sec/calculator.sec" },
     });
     result.textContent = `12 + 3 = ${await calculator.addNumbers(12, 3)}`;
   } catch (error) {

@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "sec:check": "node ../../packages/sec-compiler/cli.js check",
-    "sec:build": "node ../../packages/sec-compiler/cli.js build --all",
+    "sec:build": "node ../../packages/sec-compiler/cli.js bundle src-sec/calculator.js --out public/sec/calculator.sec",
     "prepare:browser-key": "node scripts/copy-public-key.js",
     "build": "npm run sec:check && npm run sec:build && npm run prepare:browser-key && vite build",
     "dev": "vite --host 127.0.0.1",

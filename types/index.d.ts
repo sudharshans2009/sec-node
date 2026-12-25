@@ -68,12 +68,12 @@ export interface RuntimeOptions {
   authProvider?: AuthProvider;
 }
 
-/** Async operation facade returned by `SecRuntime.import()`. */
+/** Operation facade returned by `SecRuntime.import()`. */
 export interface SecModule<ReadyResult = void> {
-  /** Verifies and prepares the artifact without invoking an operation. */
+  /** Loads and prepares the artifact graph without invoking an operation. */
   ready(): Promise<ReadyResult>;
-  /** An authorized exported operation, returning a promise for its result. */
-  [operation: string]: (...args: unknown[]) => Promise<unknown>;
+  /** An authorized operation; after `ready()`, its return matches the export. */
+  [operation: string]: (...args: unknown[]) => unknown;
 }
 
 /** Isolated SEC runtime interface. */
@@ -163,6 +163,17 @@ export function runSecOperation(
   secFile: Uint8Array,
   options: OperationOptions,
 ): Promise<unknown>;
+export {
+  analyzeSecFile,
+  buildSecBundle,
+  buildSecProject,
+  checkSecProject,
+  compileSecFile,
+  compileSecSource,
+  resolveSigningKeyPaths,
+  signAndEmit,
+} from "./compiler.js";
+
 /** Compiles and signs source plus its static SEC policy sidecar. */
 export function compileSecCode(
   source: string,
@@ -172,6 +183,7 @@ export function compileSecCode(
     privateKeyPem: string;
     publicKeyPem: string;
     password: string;
+    publisher?: string;
   },
 ): Uint8Array;
 

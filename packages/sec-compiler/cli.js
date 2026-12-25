@@ -9,11 +9,13 @@ import crypto from "node:crypto";
 import path from "node:path";
 import readline from "node:readline/promises";
 import { stdin, stdout } from "node:process";
+import { pathToFileURL } from "node:url";
 import {
   analyzeSecFile,
   compileSecFile,
   checkSecProject,
   buildSecProject,
+  buildSecBundle,
   getSecSourceFiles,
   resolveSigningKeyPaths,
 } from "./compiler.js";
@@ -49,6 +51,33 @@ const defaultProjectScripts = {
   "sec:verify": "sec-node verify",
   "sec:exec": "sec-node exec",
 };
+
+const VALUE_OPTIONS = new Set([
+  "--user",
+  "--operation",
+  "--args",
+  "--query",
+  "--public-key",
+  "--out",
+]);
+
+/**
+ * Returns non-flag positional CLI arguments in order.
+ * @returns {string[]} Positional arguments with flags and option values removed.
+ */
+function getPositionalArgs() {
+  const positionals = [];
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index];
+    if (VALUE_OPTIONS.has(arg)) {
+      index += 1;
+      continue;
+    }
+    if (arg.startsWith("--")) continue;
+    positionals.push(arg);
+  }
+  return positionals;
+}
 
 /**
  * Reads a CLI option's following value.
@@ -103,7 +132,8 @@ async function loadConfig() {
       "sec.config.mjs or sec.config.js not found; run `sec-node init` first",
     );
   }
-  return (await import(`${configPath}?t=${Date.now()}`)).default;
+  return (await import(`${pathToFileURL(configPath).href}?t=${Date.now()}`))
+    .default;
 }
 
 /**
@@ -237,16 +267,9 @@ async function getArtifactPassword() {
  */
 function getSourceFiles(config) {
   if (args.includes("--all") || command === "check") {
-    const sourceDir = path.resolve(
-      root,
-      config.source?.directory || "./source",
-    );
-    return fs
-      .readdirSync(sourceDir)
-      .filter((file) => file.endsWith(".js") && !file.endsWith(".sec.js"))
-      .map((file) => path.join(sourceDir, file));
+    return getSecSourceFiles(config, root);
   }
-  const source = args.find((arg) => arg.endsWith(".js"));
+  const source = getPositionalArgs().find((arg) => arg.endsWith(".js"));
   return source ? [path.resolve(root, source)] : [];
 }
 
@@ -678,7 +701,10 @@ async function main() {
         "Usage: sec-node build source/file.js or sec-node build --all",
       );
     const { privatePath, publicPath } = resolveSigningKeyPaths(config, root);
-    const outputDir = path.resolve(root, config.output.directory);
+    const outputDir = path.resolve(
+      root,
+      config.output?.directory || config.source?.directory || "./source",
+    );
     fs.mkdirSync(outputDir, { recursive: true });
     if (
       args.includes("--password-stdin") &&
@@ -717,9 +743,47 @@ async function main() {
     return;
   }
 
+  if (command === "bundle") {
+    const entry = getPositionalArgs().find((arg) => arg.endsWith(".js"));
+    if (!entry) {
+      throw new Error(
+        "Usage: sec-node bundle source/entry.js [--out secure/package.sec]",
+      );
+    }
+    const { privatePath, publicPath } = resolveSigningKeyPaths(config, root);
+    const bundled = buildSecBundle(config, entry, {
+      root,
+      output: getOption("--out"),
+      password: await getArtifactPassword(),
+      privateKeyPem: fs.readFileSync(privatePath, "utf8"),
+      publicKeyPem: fs.readFileSync(publicPath, "utf8"),
+      publisher: "development",
+    });
+    const relativeOutput = path.relative(root, bundled.output);
+    if (jsonOutput) {
+      console.log(
+        JSON.stringify(
+          {
+            ok: true,
+            entry: path.relative(root, bundled.entry),
+            output: relativeOutput,
+            modules: bundled.modules,
+          },
+          null,
+          2,
+        ),
+      );
+    } else {
+      console.log(
+        `CREATED ${relativeOutput} (${bundled.modules} modules; entry ${path.relative(root, bundled.entry)})`,
+      );
+    }
+    return;
+  }
+
   if (command === "parse" || command === "inspect") {
-    const file = args[0];
-    if (!file) throw new Error("Usage: sec-node parse file.sec.bin");
+    const [file] = getPositionalArgs();
+    if (!file) throw new Error("Usage: sec-node parse file.sec[.bin]");
     const source = fs.readFileSync(path.resolve(root, file));
     const artifact = parseSecArtifact(source);
     const summary = inspectSecArtifact(artifact);
@@ -740,11 +804,11 @@ async function main() {
   }
 
   if (command === "verify") {
-    const file = args[0];
+    const [file, keyPath] = getPositionalArgs();
     if (!file)
-      throw new Error("Usage: sec-node verify file.sec.bin [public-key.pem]");
+      throw new Error("Usage: sec-node verify file.sec[.bin] [public-key.pem]");
     const source = fs.readFileSync(path.resolve(root, file));
-    verifySec(source, resolvePublicKey(config, args[1]));
+    verifySec(source, resolvePublicKey(config, keyPath));
     if (jsonOutput)
       console.log(
         JSON.stringify(
@@ -758,12 +822,12 @@ async function main() {
   }
 
   if (command === "exec" || command === "run") {
-    const file = args[0];
+    const [file] = getPositionalArgs();
     const operation = getOption("--operation");
     const argsText = getOption("--args") || getOption("--query");
     if (!file || !operation) {
       throw new Error(
-        "Usage: sec-node exec file.sec.bin --operation name [--args JSON] [--user name]",
+        "Usage: sec-node exec file.sec[.bin] --operation name [--args JSON] [--user name]",
       );
     }
     const { username, password } = await getCredentials();
@@ -799,7 +863,7 @@ async function main() {
   }
 
   throw new Error(
-    "Unknown command. Use sec-node init, check, build, watch, doctor, parse, inspect, verify, or exec.",
+    "Unknown command. Use sec-node init, check, build, bundle, watch, doctor, parse, inspect, verify, exec, or run.",
   );
 }
 

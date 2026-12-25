@@ -8,7 +8,7 @@ sec.init({
   username: process.env.SEC_USERNAME || "root",
   password,
   artifacts: {
-    calculator: new URL("./dist/secure/calculator.sec.bin", import.meta.url),
+    calculator: new URL("./dist/secure/calculator.sec", import.meta.url),
   },
   trustedPublicKeyPem: fs.readFileSync(
     new URL("../../keys/sec-public.pem", import.meta.url),

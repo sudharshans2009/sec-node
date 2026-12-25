@@ -114,6 +114,30 @@ describe("SEC CLI secret input", () => {
       assert.equal(executed.status, 0, executed.stderr);
       assert.equal(executed.stdout.trim(), "5");
 
+      const bundled = runCli(
+        directory,
+        ["bundle", "source/calculator.js", "--out", "secure/calculator.sec"],
+        { SEC_PASSWORD: "development-password" },
+      );
+      assert.equal(bundled.status, 0, bundled.stderr);
+      assert.ok(fs.existsSync(path.join(directory, "secure/calculator.sec")));
+      const bundledExecution = runCli(
+        directory,
+        [
+          "exec",
+          "secure/calculator.sec",
+          "--operation",
+          "add",
+          "--user",
+          "root",
+          "--args",
+          "[4,6]",
+        ],
+        { SEC_PASSWORD: "development-password" },
+      );
+      assert.equal(bundledExecution.status, 0, bundledExecution.stderr);
+      assert.equal(bundledExecution.stdout.trim(), "10");
+
       const privateKey = fs.readFileSync(privateKeyPath, "utf8");
       const source = fs.readFileSync(
         path.join(directory, "source/calculator.js"),
@@ -363,6 +387,63 @@ describe("SEC CLI secret input", () => {
           issue.includes("missing; run sec-node build --all"),
         ),
       );
+    } finally {
+      fs.rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("handles --json flags before or after positional arguments and missing config.output", () => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "sec-cli-flags-"));
+    try {
+      fs.writeFileSync(
+        path.join(directory, "package.json"),
+        JSON.stringify({
+          name: "sec-cli-flags",
+          private: true,
+          type: "module",
+        }),
+      );
+      const init = runCli(directory, ["init"]);
+      assert.equal(init.status, 0, init.stderr);
+      fs.writeFileSync(
+        path.join(directory, "sec.config.mjs"),
+        `export default { source: { directory: "./source" } };\n`,
+      );
+      const built = runCli(directory, ["build", "--all", "--json"], {
+        SEC_PASSWORD: "development-password",
+      });
+      assert.equal(built.status, 0, built.stderr);
+      assert.equal(JSON.parse(built.stdout).ok, true);
+
+      const parsed = runCli(directory, [
+        "parse",
+        "--json",
+        "source/calculator.sec.bin",
+      ]);
+      assert.equal(parsed.status, 0, parsed.stderr);
+      assert.equal(JSON.parse(parsed.stdout).ok, true);
+
+      const verified = runCli(directory, [
+        "verify",
+        "source/calculator.sec.bin",
+        "--json",
+      ]);
+      assert.equal(verified.status, 0, verified.stderr);
+      assert.equal(JSON.parse(verified.stdout).ok, true);
+
+      const bundled = runCli(
+        directory,
+        [
+          "bundle",
+          "--json",
+          "source/calculator.js",
+          "--out",
+          "secure/calculator.sec",
+        ],
+        { SEC_PASSWORD: "development-password" },
+      );
+      assert.equal(bundled.status, 0, bundled.stderr);
+      assert.equal(JSON.parse(bundled.stdout).ok, true);
     } finally {
       fs.rmSync(directory, { recursive: true, force: true });
     }

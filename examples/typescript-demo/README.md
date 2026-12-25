@@ -2,9 +2,8 @@
 
 This example runs `tsc` before SEC. TypeScript emits ordinary ESM JavaScript to
 `dist/secure`; the build then copies the hand-authored `.sec.js` sidecars beside
-that emitted code and compiles the resulting JavaScript/sidecar pairs. The SEC
-runtime loads the `calculator.sec.bin` artifact and follows its secured import
-to `math.sec.bin`.
+that emitted code and bundles the configured JavaScript/sidecar pairs into one
+`calculator.sec` file. The runtime loads that standalone bundle.
 
 ## Install, build, and run
 
@@ -28,11 +27,11 @@ keys and a secret manager in production.
 
 For an installed application, replace the repository-relative `sec-node`
 dependency and development key paths with the published package and paths
-provided by your build secret store. Run the SEC build after TypeScript
-transpilation, and publish only the artifacts and runtime files needed by the
-application.
+provided by your build secret store. Run the SEC bundle command after
+TypeScript transpilation, and publish the `.sec` asset with the runtime files
+needed by the application.
 
 The SEC input is emitted JavaScript, not TypeScript. Keep each static sidecar
 next to its corresponding emitted `.js` file; `scripts/copy-sidecars.js` shows
-that step explicitly. Build JavaScript first, then validate and build SEC
-artifacts.
+that step explicitly. Build JavaScript first, then validate and bundle SEC
+modules.

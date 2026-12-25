@@ -7,6 +7,7 @@ export {
   compileSecSource,
   checkSecProject,
   buildSecProject,
+  buildSecBundle,
   resolveSigningKeyPaths,
   signAndEmit,
 } from "../sec-compiler/compiler.js";

@@ -194,12 +194,12 @@ runtime APIs and the CLI verification command.
 
 ### Environment variables
 
-| Variable                  | Used by                                           | Meaning                                                                                                   |
-| ------------------------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `SEC_PASSWORD`            | CLI build/watch/parse/exec; Node runtime defaults | Shared artifact password. Inject it at runtime; do not store it in project config.                        |
-| `SEC_USERNAME`            | CLI exec; Node runtime defaults                   | Policy username; not proof of identity.                                                                   |
-| `SEC_SIGNING_PRIVATE_KEY` | CLI build/watch by default                        | Path to the private Ed25519 key file. Keep the key out of source control and runtime hosts when possible. |
-| `SEC_SIGNING_PUBLIC_KEY`  | CLI verify/exec; Node runtime default             | Public-key path or PEM text for verification.                                                             |
+| Variable                  | Used by                                                  | Meaning                                                                                                   |
+| ------------------------- | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `SEC_PASSWORD`            | CLI build/bundle/watch/parse/exec; Node runtime defaults | Shared artifact password. Inject it at runtime; do not store it in project config.                        |
+| `SEC_USERNAME`            | CLI exec; Node runtime defaults                          | Policy username; not proof of identity.                                                                   |
+| `SEC_SIGNING_PRIVATE_KEY` | CLI build/bundle/watch by default                        | Path to the private Ed25519 key file. Keep the key out of source control and runtime hosts when possible. |
+| `SEC_SIGNING_PUBLIC_KEY`  | CLI verify/exec; Node runtime default                    | Public-key path or PEM text for verification.                                                             |
 
 The CLI can use different environment variable names through
 `signing.privateKeyEnv` and `signing.publicKeyEnv`. Runtime APIs receive the
@@ -213,10 +213,15 @@ authenticate the artifact with a trusted public key. `exec` performs
 verification, optional authentication, decryption, authorization, graph
 loading, and invocation.
 
-The `--json` option is supported by `check`, `build`, `parse`, `verify`,
-`exec`, and `doctor`. Successful commands return `ok: true`; failures include
-`ok: false` and an error message. `init` and `watch` are interactive/streaming
-commands and do not provide the same JSON response contract.
+The `--json` option is supported by `check`, `build`, `bundle`, `parse`
+(`inspect`), `verify`, `exec` (`run`), and `doctor`. Successful commands return
+`ok: true`; failures include `ok: false` and an error message. `init` and
+`watch` are interactive/streaming commands and do not provide the same JSON
+response contract.
+
+For a single portable artifact containing every configured source/sidecar pair,
+use `sec-node bundle source/entry.js --out secure/package.sec`. See
+[Portable single-file bundles](./COMPILER.md#portable-single-file-bundles).
 
 For the full command syntax and options, see the [CLI reference](./API.md#cli).
 
@@ -245,12 +250,13 @@ await calculator.ready();
 console.log(await calculator.add(2, 3));
 ```
 
-`sec.import(nameOrPath, overrides?)` returns an asynchronous callable facade.
+`sec.import(nameOrPath, overrides?)` returns a callable facade immediately.
 Names are resolved through `options.artifacts`; otherwise the argument is a
-filesystem path or `file:` URL. `ready()` verifies and decrypts the root
-artifact without calling an operation. Calling `calculator.add(...)` loads the
-dependency graph, checks the selected operation permission, and returns a
-promise for the operation result.
+filesystem path or `file:` URL. `ready()` verifies, decrypts, and loads the
+module graph without calling an operation. After `ready()` resolves, calling a
+synchronous export returns its value directly, while an asynchronous export
+returns its promise. Without a prior `ready()`, the first operation call returns
+a promise while the runtime loads the graph.
 
 Use `createSecRuntime()` when application code needs isolated runtime defaults,
 for example when independent server contexts must not share configuration.
@@ -275,8 +281,11 @@ the identity to SEC. An optional `authProvider.authenticate({ username,
 password, artifact })` hook can reject access before decryption; it must return
 a truthy value. The `password` in this hook is the SEC artifact password, not
 an independent user password. The hook does not replace server authentication
-or the artifact's policy check. The hook is called for the root and each
-verified SEC dependency, with that artifact in the context.
+or the artifact's policy check. For `.sec.bin` graphs, the hook is called for
+the root and each verified SEC dependency, with that artifact in the context.
+For a single-file `.sec` bundle, the hook is called once for the signed root
+bundle artifact; every embedded module's policy is still checked for the active
+username.
 
 Never let an untrusted browser/client choose a privileged SEC username. Do not
 use SEC's in-process checks as a replacement for API authorization or OS

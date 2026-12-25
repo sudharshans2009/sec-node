@@ -61,31 +61,42 @@ The Node entry is `packages/sec-management/index.js`. It:
 
 1. Parses the binary artifact.
 2. Verifies the canonical payload hash, ciphertext hash, and Ed25519 signature.
-3. Optionally calls `authProvider.authenticate()`.
-4. Checks that the user exists and has operation permission.
-5. Derives the AES key and decrypts source.
-6. Traverses and rewrites the relative ESM import graph.
+3. Checks that the user exists in the artifact policy (`Object.hasOwn`).
+4. Optionally calls `authProvider.authenticate()`.
+5. Derives the AES key and decrypts source (or validates embedded modules for a
+   `.sec` bundle, checking that every module contains the active user).
+6. Traverses and rewrites the relative ESM import graph (or links embedded
+   bundle modules).
 7. Writes each secured source and facade to mode-`0600` temporary `.mjs` files
    beside its artifact.
-8. Imports the graph and invokes the requested export.
+8. Imports the graph and checks operation permission immediately before
+   invoking the requested export (`runSecOperation` also checks export presence
+   and permission before loading the graph).
 9. Removes temporary source/facade files after loading.
 
-The public API returns a Proxy rather than a native ESM namespace. Property access
-creates an async callable operation; native `import("file.sec.bin")` is unsupported.
-Because temporary modules are created beside artifacts, the Node process needs
-write and delete permissions in those directories.
+The public API returns a Proxy rather than a native ESM namespace. Before the
+graph is loaded, calling an export returns a Promise; after `ready()`,
+synchronous exports return synchronously and asynchronous exports return
+Promises. Native `import("file.sec.bin")` and `import("file.sec")` are
+unsupported. Because temporary modules are created beside artifacts, the Node
+process needs write and delete permissions in those directories.
 
 ## Browser runtime
 
-The browser entry is `packages/sec-browser/index.js`. It fetches an artifact and:
+The browser entry is `packages/sec-browser/index.js`, with dependency graph and
+bundle linking in `packages/sec-browser/module-graph.js`. It fetches a
+`.sec.bin` artifact or `.sec` bundle and:
 
-1. Checks HTTPS, or localhost HTTP for development.
+1. Checks HTTPS, or localhost HTTP (`localhost`, `127.0.0.1`, `[::1]`) for
+   development.
 2. Parses and verifies the binary.
-3. Checks the username and optional authentication provider.
+3. Checks the username (`Object.hasOwn`) and optional authentication provider.
 4. Uses Web Crypto to derive/decrypt the source.
-5. Builds an acyclic module graph.
-6. Creates Blob URLs for rewritten source and permission facades.
-7. Imports the graph through the browser module loader.
+5. Builds an acyclic module graph (from sibling `.sec.bin` artifacts or
+   embedded `SEC-BUNDLE` modules, verifying the user exists in every module).
+6. Creates Blob URLs for rewritten source and permission facades (or `data:`
+   URLs when invoked in Node).
+7. Imports the graph through the module loader.
 
 Literal dynamic imports are discovered while building the graph. Node dynamic
 imports that target SEC artifacts are rejected; use separate `sec.import()` calls.

@@ -50,7 +50,7 @@ export interface CompileOptions {
 export interface SecConfig {
   /** Directory containing JavaScript and sidecar inputs. */
   source?: { directory?: string };
-  /** Directory where `.sec.bin` artifacts are written. */
+  /** Directory where `.sec.bin` builds and default `.sec` bundles are written. */
   output?: { directory?: string };
   /** Key paths and environment variable names for signing. */
   signing?: {
@@ -100,7 +100,10 @@ export function signAndEmit(
 /** Lists configured top-level JavaScript source files. */
 export function getSecSourceFiles(config: SecConfig, root?: string): string[];
 /** Validates all configured source and sidecar pairs. */
-export function checkSecProject(config: SecConfig, root?: string): unknown[];
+export function checkSecProject(
+  config: SecConfig,
+  root?: string,
+): Array<{ file: string; sidecar: string; compiled: CompiledSecSource }>;
 /** Validates and builds all configured SEC artifacts. */
 export function buildSecProject(
   config: SecConfig,
@@ -112,6 +115,19 @@ export function buildSecProject(
     publicKeyPem: string;
   },
 ): Array<{ file: string; sidecar: string; output: string }>;
+/** Builds every configured module into one portable signed bundle. */
+export function buildSecBundle(
+  config: SecConfig,
+  entryFile: string,
+  options?: {
+    root?: string;
+    output?: string;
+    password: string;
+    publisher?: string;
+    privateKeyPem: string;
+    publicKeyPem: string;
+  },
+): { entry: string; output: string; modules: number };
 /** Parses a static policy sidecar without executing it. */
 export function parseSecPolicy(source: string): SecPolicy;
 /** Serializes JSON-compatible values with recursively sorted object keys. */

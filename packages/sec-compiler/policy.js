@@ -4,6 +4,7 @@
  */
 
 import { parse } from "acorn";
+import { addPatternNames } from "../sec-common/module-linker.js";
 
 /**
  * Evaluates the restricted literal subset accepted in SEC policy objects.
@@ -78,7 +79,8 @@ export function parseSecPolicy(source) {
     typeof policy.name !== "string" ||
     !policy.name ||
     !policy.users ||
-    typeof policy.users !== "object"
+    typeof policy.users !== "object" ||
+    Array.isArray(policy.users)
   ) {
     throw new Error("SEC sidecar requires version 2.0, a name, and users");
   }
@@ -87,6 +89,9 @@ export function parseSecPolicy(source) {
     throw new Error("SEC sidecar must declare at least one user");
   for (const [username, user] of users) {
     if (
+      !user ||
+      typeof user !== "object" ||
+      Array.isArray(user) ||
       !Array.isArray(user.permissions) ||
       user.permissions.length === 0 ||
       user.permissions.some(
@@ -97,30 +102,6 @@ export function parseSecPolicy(source) {
     }
   }
   return policy;
-}
-
-/**
- * Appends local binding names from an ESM binding pattern.
- * @param {object} pattern Acorn binding-pattern node.
- * @param {string[]} names Destination array for binding names.
- * @returns {void}
- */
-function addPatternNames(pattern, names) {
-  if (pattern.type === "Identifier") {
-    names.push(pattern.name);
-    return;
-  }
-  if (pattern.type === "ObjectPattern") {
-    for (const property of pattern.properties) {
-      addPatternNames(property.value, names);
-    }
-    return;
-  }
-  if (pattern.type === "ArrayPattern") {
-    for (const element of pattern.elements) {
-      if (element) addPatternNames(element, names);
-    }
-  }
 }
 
 /**
@@ -156,7 +137,6 @@ export function analyzeSecExports(source) {
       if (statement.declaration.id) names.add(statement.declaration.id.name);
     } else if (statement.declaration?.type === "VariableDeclaration") {
       for (const declaration of statement.declaration.declarations) {
-        addPatternNames(declaration.id, []);
         const bindings = [];
         addPatternNames(declaration.id, bindings);
         for (const binding of bindings) names.add(binding);
@@ -190,8 +170,6 @@ export function analyzeSecExports(source) {
         (item) => item.id.name === declaration.name,
       )?.init;
       for (const name of objectExportNames(value)) names.add(name);
-    } else if (declaration.type === "FunctionDeclaration" && declaration.id) {
-      names.add(declaration.id.name);
     } else {
       names.add("default");
     }
@@ -210,11 +188,7 @@ export function validateSecPolicy(policy, exports) {
   const available = new Set(exports);
   for (const [username, user] of Object.entries(policy.users)) {
     for (const permission of user.permissions) {
-      if (
-        permission !== "*" &&
-        !available.has(permission) &&
-        ![...available].some((name) => name.startsWith(`${permission}.`))
-      ) {
+      if (permission !== "*" && !available.has(permission)) {
         throw new Error(
           `Unknown SEC export permission ${permission} for user ${username}`,
         );

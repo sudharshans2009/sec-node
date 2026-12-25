@@ -1,9 +1,14 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import {
   analyzeSecFile,
+  buildSecBundle,
   encryptAndSign,
+  parseSecPolicy,
 } from "../packages/sec-compiler/compiler.js";
 
 const source = `
@@ -73,5 +78,101 @@ describe("SEC compiler", () => {
       () => analyzeSecFile(source, executable),
       /default-export a static object/,
     );
+  });
+
+  it("handles rest/assignment destructuring and default function exports", () => {
+    const destructured = `
+      export const { a = 1, ...restObj } = { a: 2, b: 3 };
+      export const [first = 0, ...restArr] = [1, 2, 3];
+      export default function fallback() { return a + first; }
+    `;
+    const destructuredPolicy = `
+      export default {
+        version: "2.0",
+        name: "destructured",
+        users: { root: { permissions: ["a", "restObj", "first", "restArr", "default"] } }
+      };
+    `;
+    const compiled = analyzeSecFile(destructured, destructuredPolicy);
+    assert.deepEqual(compiled.exports, [
+      "a",
+      "restObj",
+      "first",
+      "restArr",
+      "default",
+    ]);
+  });
+
+  it("rejects array or null policy user definitions", () => {
+    assert.throws(
+      () =>
+        parseSecPolicy(
+          `export default { version: "2.0", name: "bad", users: [{ permissions: ["add"] }] };`,
+        ),
+      /version 2.0, a name, and users/,
+    );
+    assert.throws(
+      () =>
+        parseSecPolicy(
+          `export default { version: "2.0", name: "bad", users: { root: null } };`,
+        ),
+      /requires permissions for user root/,
+    );
+  });
+
+  it("rejects dotted prefix permissions that do not match an exact export", () => {
+    const dotted = policy.replace('"add"', '"ad"');
+    assert.throws(
+      () => analyzeSecFile(source, dotted),
+      /Unknown SEC export permission/,
+    );
+  });
+
+  it("rejects unbundled root-relative and query-string imports in bundles", () => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "sec-bundle-dep-"));
+    const src = path.join(directory, "src");
+    fs.mkdirSync(src, { recursive: true });
+    const { privateKey, publicKey } = crypto.generateKeyPairSync("ed25519");
+    const keys = {
+      privateKeyPem: privateKey.export({ type: "pkcs8", format: "pem" }),
+      publicKeyPem: publicKey.export({ type: "spki", format: "pem" }),
+    };
+    const write = (name, code) => {
+      fs.writeFileSync(path.join(src, `${name}.js`), code);
+      fs.writeFileSync(
+        path.join(src, `${name}.sec.js`),
+        `export default { version: "2.0", name: "${name}", users: { root: { permissions: ["run"] } } };`,
+      );
+    };
+    try {
+      write(
+        "entry",
+        `import { x } from "./missing.js?v=1"; export function run() { return x; }`,
+      );
+      assert.throws(
+        () =>
+          buildSecBundle({ source: { directory: "./src" } }, "src/entry.js", {
+            root: directory,
+            ...keys,
+            password: "pw",
+          }),
+        /SEC bundle dependency is not a configured source module/,
+      );
+      write(
+        "entry",
+        `import { x } from "/outside.js"; export function run() { return x; }`,
+      );
+      assert.throws(
+        () =>
+          buildSecBundle({ source: { directory: "./src" } }, "src/entry.js", {
+            root: directory,
+            ...keys,
+            password: "pw",
+          }),
+        /SEC bundle dependency is not a configured source module/,
+      );
+    } finally {
+      fs.rmSync(directory, { recursive: true, force: true });
+    }
   });
 });

@@ -198,6 +198,9 @@ export function decryptSec(secFile, { trustedPublicKeyPem, password } = {}) {
  * @throws {Error} If the user is unknown or the operation is denied.
  */
 function permissionAllows(policy, username, operation) {
+  if (!Object.hasOwn(policy.users, username)) {
+    throw new Error("SEC_USER_NOT_FOUND");
+  }
   const permissions = policy.users[username];
   if (!Array.isArray(permissions)) throw new Error("SEC_USER_NOT_FOUND");
   if (!permissions.includes("*") && !permissions.includes(operation)) {
@@ -235,6 +238,9 @@ function exportedMethod(moduleNamespace, name) {
 async function prepareSecModule(secFile, options) {
   const artifact = verifySec(secFile, options.trustedPublicKeyPem);
   const { username, password, authProvider } = options;
+  if (!Object.hasOwn(artifact.policy.users, username)) {
+    throw new Error("SEC_USER_NOT_FOUND");
+  }
   if (authProvider) {
     if (typeof authProvider.authenticate !== "function") {
       throw new TypeError("SEC_AUTH_PROVIDER_MUST_IMPLEMENT_AUTHENTICATE");
@@ -246,7 +252,6 @@ async function prepareSecModule(secFile, options) {
     });
     if (!authenticated) throw new Error("SEC_AUTHENTICATION_FAILED");
   }
-  if (!artifact.policy.users[username]) throw new Error("SEC_USER_NOT_FOUND");
   const decrypted = decryptSecArtifact(artifact, password);
   return { artifact, decrypted };
 }
@@ -300,6 +305,84 @@ function sourceBaseName(source) {
 }
 
 /**
+ * Parses and validates an encrypted SEC bundle payload.
+ * @param {string} source Decrypted artifact source.
+ * @param {object} artifact Signed root artifact.
+ * @param {string} username Active SEC identity.
+ * @returns {{ entry: string, modules: Map<string, object> }|undefined} Bundle payload, if present.
+ * @throws {Error} If a bundle payload is malformed, omits the active user, or disagrees with its signed entry.
+ */
+function parseSecBundle(source, artifact, username) {
+  let bundle;
+  try {
+    bundle = JSON.parse(source);
+  } catch {
+    return undefined;
+  }
+  if (!bundle || typeof bundle !== "object" || bundle.format !== "SEC-BUNDLE") {
+    return undefined;
+  }
+  if (
+    bundle.version !== "1.0" ||
+    typeof bundle.entry !== "string" ||
+    !bundle.modules ||
+    typeof bundle.modules !== "object" ||
+    Array.isArray(bundle.modules)
+  ) {
+    throw new Error("SEC_BUNDLE_INVALID");
+  }
+
+  const modules = new Map();
+  for (const [modulePath, module] of Object.entries(bundle.modules)) {
+    const normalizedPath = path.posix.normalize(modulePath);
+    if (
+      !modulePath ||
+      modulePath.includes("\\") ||
+      path.posix.isAbsolute(modulePath) ||
+      normalizedPath !== modulePath ||
+      normalizedPath === "." ||
+      normalizedPath === ".." ||
+      normalizedPath.startsWith("../") ||
+      !normalizedPath.endsWith(".js") ||
+      !module ||
+      typeof module !== "object" ||
+      typeof module.source !== "string" ||
+      !Array.isArray(module.exports) ||
+      module.exports.some((name) => typeof name !== "string" || !name) ||
+      module.policy?.version !== "2.0" ||
+      typeof module.policy.name !== "string" ||
+      !module.policy.name ||
+      !module.policy.users ||
+      typeof module.policy.users !== "object" ||
+      Array.isArray(module.policy.users) ||
+      Object.values(module.policy.users).some(
+        (permissions) =>
+          !Array.isArray(permissions) ||
+          permissions.some(
+            (permission) => typeof permission !== "string" || !permission,
+          ),
+      )
+    ) {
+      throw new Error("SEC_BUNDLE_INVALID");
+    }
+    if (!Object.hasOwn(module.policy.users, username)) {
+      throw new Error("SEC_USER_NOT_FOUND");
+    }
+    modules.set(modulePath, module);
+  }
+  const entryModule = modules.get(bundle.entry);
+  if (
+    !entryModule ||
+    canonicalSecJson(entryModule.exports) !==
+      canonicalSecJson(artifact.exports) ||
+    canonicalSecJson(entryModule.policy) !== canonicalSecJson(artifact.policy)
+  ) {
+    throw new Error("SEC_BUNDLE_INVALID");
+  }
+  return { entry: bundle.entry, modules };
+}
+
+/**
  * Loads a signed module dependency graph through temporary ESM facades.
  * @param {string} rootBinaryPath Root artifact path.
  * @param {object} options Shared runtime credentials and authentication provider.
@@ -312,6 +395,54 @@ async function loadSecGraph(rootBinaryPath, options, rootPrepared) {
   const records = new Map();
   const files = [];
   let nextModuleId = 0;
+  const bundle = parseSecBundle(
+    rootPrepared.decrypted.source,
+    rootPrepared.artifact,
+    options.username,
+  );
+  const bundleBaseDirectory = path.dirname(rootBinaryPath);
+  const bundleModules = new Map(
+    bundle
+      ? [...bundle.modules].map(([modulePath, module]) => [
+          path.resolve(bundleBaseDirectory, modulePath),
+          { ...module, path: modulePath },
+        ])
+      : [],
+  );
+  if (bundle) {
+    const entryPath = path.resolve(bundleBaseDirectory, bundle.entry);
+    const entryModule = bundleModules.get(entryPath);
+    rootPrepared = {
+      ...rootPrepared,
+      artifact: {
+        ...rootPrepared.artifact,
+        metadata: { ...rootPrepared.artifact.metadata, source: bundle.entry },
+        exports: entryModule.exports,
+        policy: entryModule.policy,
+      },
+      decrypted: { ...rootPrepared.decrypted, source: entryModule.source },
+      bundlePath: entryPath,
+    };
+  }
+
+  /**
+   * Prepares an embedded module using the bundle's signed root envelope.
+   * @param {string} modulePath Absolute virtual path for the module.
+   * @returns {object} Prepared module record.
+   */
+  const prepareBundledModule = (modulePath) => {
+    const module = bundleModules.get(modulePath);
+    return {
+      artifact: {
+        ...rootPrepared.artifact,
+        metadata: { ...rootPrepared.artifact.metadata, source: module.path },
+        exports: module.exports,
+        policy: module.policy,
+      },
+      decrypted: { ...rootPrepared.decrypted, source: module.source },
+      bundlePath: modulePath,
+    };
+  };
 
   /**
    * Resolves and records one dependency recursively, reusing visited artifacts.
@@ -321,15 +452,17 @@ async function loadSecGraph(rootBinaryPath, options, rootPrepared) {
    */
   const visit = async (binaryPath, prepared) => {
     const resolvedBinaryPath = path.resolve(binaryPath);
-    const existing = records.get(resolvedBinaryPath);
+    const recordKey = prepared.bundlePath
+      ? `bundle:${prepared.bundlePath}`
+      : resolvedBinaryPath;
+    const existing = records.get(recordKey);
     if (existing) return existing;
 
     const moduleId = nextModuleId++;
     const sourcePath = sourceBaseName(prepared.artifact.metadata.source);
-    const logicalPath = path.resolve(
-      path.dirname(resolvedBinaryPath),
-      sourcePath,
-    );
+    const logicalPath =
+      prepared.bundlePath ||
+      path.resolve(path.dirname(resolvedBinaryPath), sourcePath);
     const moduleInfo = inspectModule(prepared.decrypted.source);
     const record = {
       binaryPath: resolvedBinaryPath,
@@ -340,11 +473,32 @@ async function loadSecGraph(rootBinaryPath, options, rootPrepared) {
       moduleId,
       resolvedSpecifiers: new Map(),
     };
-    records.set(resolvedBinaryPath, record);
+    records.set(recordKey, record);
 
     for (const { specifier } of moduleInfo.imports) {
       if (!isRelativeSpecifier(specifier)) continue;
       const targetPath = nodePathForSpecifier(specifier, logicalPath);
+      if (bundle) {
+        if (specifier.endsWith(".sec.bin")) {
+          throw new Error("SEC_BUNDLE_EXTERNAL_SEC_IMPORT_UNSUPPORTED");
+        }
+        if (specifier.endsWith(".js")) {
+          const bundledPath = path.resolve(targetPath);
+          if (!bundleModules.has(bundledPath)) {
+            throw new Error(`SEC_BUNDLE_DEPENDENCY_NOT_FOUND: ${specifier}`);
+          }
+          record.resolvedSpecifiers.set(
+            specifier,
+            await visit(rootBinaryPath, prepareBundledModule(bundledPath)),
+          );
+        } else {
+          record.resolvedSpecifiers.set(
+            specifier,
+            pathToFileURL(targetPath).href,
+          );
+        }
+        continue;
+      }
       if (specifier.endsWith(".sec.bin")) {
         const dependencyPath = path.resolve(targetPath);
         const cached = records.get(dependencyPath);
@@ -430,8 +584,10 @@ async function loadSecGraph(rootBinaryPath, options, rootPrepared) {
               );
               if (
                 specifier.endsWith(".sec.bin") ||
-                (specifier.endsWith(".js") &&
-                  fs.existsSync(`${targetPath.slice(0, -3)}.sec.bin`))
+                (bundle
+                  ? bundleModules.has(path.resolve(targetPath))
+                  : specifier.endsWith(".js") &&
+                    fs.existsSync(`${targetPath.slice(0, -3)}.sec.bin`))
               ) {
                 throw new Error(
                   "SEC_DYNAMIC_IMPORT_UNSUPPORTED_USE_SEC_IMPORT",
@@ -529,13 +685,16 @@ function defaultTrustedPublicKey() {
 
 /**
  * Reads SEC runtime defaults from the process environment.
+ * @param {object} [overrides] Caller-supplied options that bypass corresponding env reads.
  * @returns {{ username: string|undefined, password: string|undefined, trustedPublicKeyPem: string|Buffer|undefined }}
  */
-function environmentDefaults() {
+function environmentDefaults(overrides = {}) {
   return {
     username: process.env.SEC_USERNAME,
     password: process.env.SEC_PASSWORD,
-    trustedPublicKeyPem: defaultTrustedPublicKey(),
+    trustedPublicKeyPem: Object.hasOwn(overrides, "trustedPublicKeyPem")
+      ? overrides.trustedPublicKeyPem
+      : defaultTrustedPublicKey(),
   };
 }
 
@@ -546,7 +705,7 @@ function environmentDefaults() {
  */
 export function createSecRuntime(initialOptions = {}) {
   let configured = { ...initialOptions };
-  let defaults = { ...environmentDefaults(), ...configured };
+  let defaults = { ...environmentDefaults(configured), ...configured };
   const runtime = {
     /**
      * Merges defaults for subsequent `import()` calls.
@@ -555,7 +714,7 @@ export function createSecRuntime(initialOptions = {}) {
      */
     init(options = {}) {
       configured = { ...configured, ...options };
-      defaults = { ...environmentDefaults(), ...configured };
+      defaults = { ...environmentDefaults(configured), ...configured };
       return runtime;
     },
     /**
@@ -577,11 +736,35 @@ export function createSecRuntime(initialOptions = {}) {
           : path.resolve(resolvedFile);
       const secFile = fs.readFileSync(binaryPath);
       let prepared;
-      let moduleNamespace;
+      let loadedModule;
+      let modulePromise;
       /** @returns {Promise<{ artifact: object, decrypted: object }>} */
       const load = () => {
         prepared ||= prepareSecModule(secFile, options);
         return prepared;
+      };
+      const loadModule = () => {
+        modulePromise ||= load().then(async (moduleData) => {
+          const moduleNamespace = await loadSecGraph(
+            binaryPath,
+            options,
+            moduleData,
+          );
+          loadedModule = { ...moduleData, moduleNamespace };
+          return loadedModule;
+        });
+        return modulePromise;
+      };
+      const invoke = (moduleData, operation, args) => {
+        if (!moduleData.artifact.exports.includes(operation)) {
+          throw new Error("SEC_OPERATION_NOT_FOUND");
+        }
+        permissionAllows(
+          moduleData.artifact.policy,
+          options.username,
+          operation,
+        );
+        return exportedMethod(moduleData.moduleNamespace, operation)(...args);
       };
 
       return new Proxy(Object.create(null), {
@@ -595,25 +778,28 @@ export function createSecRuntime(initialOptions = {}) {
           if (property === "then") return undefined;
           if (property === Symbol.toStringTag) return "SECModule";
           if (typeof property !== "string") return undefined;
-          if (property === "ready") return () => load().then(() => undefined);
+          if (property === "ready") {
+            return () => loadModule().then(() => undefined);
+          }
           /**
            * Loads the module and invokes the requested authorized operation.
            * @param {...unknown} args Operation arguments.
-           * @returns {Promise<unknown>} Operation result.
+           * @returns {unknown} Operation result, or a Promise while loading.
            */
-          const invoke = (...args) =>
-            load().then(async ({ artifact, decrypted }) => {
-              if (!artifact.exports.includes(property)) {
+          return (...args) => {
+            if (loadedModule) return invoke(loadedModule, property, args);
+            return load().then(async (moduleData) => {
+              if (!moduleData.artifact.exports.includes(property)) {
                 throw new Error("SEC_OPERATION_NOT_FOUND");
               }
-              permissionAllows(artifact.policy, options.username, property);
-              moduleNamespace ||= await loadSecGraph(binaryPath, options, {
-                artifact,
-                decrypted,
-              });
-              return exportedMethod(moduleNamespace, property)(...args);
+              permissionAllows(
+                moduleData.artifact.policy,
+                options.username,
+                property,
+              );
+              return invoke(await loadModule(), property, args);
             });
-          return invoke;
+          };
         },
       });
     },
@@ -625,20 +811,26 @@ export function createSecRuntime(initialOptions = {}) {
  * Compiles source and policy text into a signed, encrypted SEC2 artifact.
  * @param {string} source JavaScript ESM source.
  * @param {string} sidecarSource Static SEC policy source.
- * @param {{ sourcePath?: string, privateKeyPem: string, publicKeyPem: string, password: string }} [options] Source metadata and signing/encryption inputs.
+ * @param {{ sourcePath?: string, privateKeyPem: string, publicKeyPem: string, password: string, publisher?: string }} [options] Source metadata and signing/encryption inputs.
  * @returns {Uint8Array} Complete SEC2 binary artifact.
  * @throws {Error} If analysis, encryption, or signing fails.
  */
 export function compileSecCode(
   source,
   sidecarSource,
-  { sourcePath = "source.js", privateKeyPem, publicKeyPem, password } = {},
+  {
+    sourcePath = "source.js",
+    privateKeyPem,
+    publicKeyPem,
+    password,
+    publisher = "application",
+  } = {},
 ) {
   return encryptAndSign(analyzeSecFile(source, sidecarSource, sourcePath), {
     password,
     privateKeyPem,
     publicKeyPem,
-    publisher: "application",
+    publisher,
   });
 }
 

@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { buildSecBundle } from "../packages/sec-compiler/compiler.js";
 import {
   compileSecCode,
   createSecRuntime,
@@ -133,7 +134,7 @@ describe("SEC Node API", () => {
     );
   });
 
-  it("returns an immediate sec.import facade with async ESM operations", async () => {
+  it("returns an immediate facade and preserves async exported operations", async () => {
     const { artifact, publicPem } = createArtifact();
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), "sec-api-test-"));
     const artifactPath = path.join(directory, "safe.sec.bin");
@@ -150,7 +151,10 @@ describe("SEC Node API", () => {
       });
       const calculator = sec.import("calculator");
       assert.equal(typeof calculator.double, "function");
-      assert.equal(await calculator.double(2), 4);
+      await calculator.ready();
+      const result = calculator.double(2);
+      assert.equal(typeof result.then, "function");
+      assert.equal(await result, 4);
     } finally {
       fs.rmSync(directory, { recursive: true, force: true });
     }
@@ -197,8 +201,9 @@ describe("SEC Node API", () => {
         password: "root-password",
         trustedPublicKeyPem: keys.publicKeyPem,
       }).import(rootPath);
-      assert.equal(await alice.calculate(2), 6);
-      assert.equal(await alice.exposedAdjust(2), 5);
+      await alice.ready();
+      assert.equal(alice.calculate(2), 6);
+      assert.equal(alice.exposedAdjust(2), 5);
 
       const bob = createSecRuntime({
         username: "bob",
@@ -206,6 +211,95 @@ describe("SEC Node API", () => {
         trustedPublicKeyPem: keys.publicKeyPem,
       }).import(rootPath);
       await assert.rejects(bob.calculate(2), /SEC_PERMISSION_DENIED/);
+    } finally {
+      fs.rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("loads a copied single-file bundle with its internal modules and policies", async () => {
+    const directory = fs.mkdtempSync(
+      path.join(os.tmpdir(), "sec-bundle-test-"),
+    );
+    const project = path.join(directory, "project");
+    const sourceDirectory = path.join(project, "src");
+    const consumer = path.join(directory, "consumer");
+    const keys = createSigningKeys();
+    fs.mkdirSync(sourceDirectory, { recursive: true });
+    fs.mkdirSync(consumer, { recursive: true });
+
+    const writeModule = (
+      name,
+      source,
+      operation,
+      alternateOperation = operation,
+    ) => {
+      fs.writeFileSync(path.join(sourceDirectory, `${name}.js`), source);
+      fs.writeFileSync(
+        path.join(sourceDirectory, `${name}.sec.js`),
+        `export default ${JSON.stringify({
+          version: "2.0",
+          name,
+          users: {
+            alice: { permissions: [operation] },
+            bob: { permissions: [alternateOperation] },
+          },
+        })};`,
+      );
+    };
+    writeModule(
+      "calculator",
+      `import { addOffset } from "./math.js";
+       export function calculate(value) { return addOffset(value); }`,
+      "calculate",
+    );
+    writeModule(
+      "math",
+      `import { offset } from "./constants.js";
+       export function addOffset(value) { return value + offset(); }
+       export function subtractOffset(value) { return value - offset(); }`,
+      "addOffset",
+      "subtractOffset",
+    );
+    writeModule(
+      "constants",
+      "export function offset() { return 5; }",
+      "offset",
+    );
+
+    try {
+      const built = buildSecBundle(
+        {
+          source: { directory: "./src" },
+          output: { directory: "./secure" },
+        },
+        "src/calculator.js",
+        { root: project, ...keys, password: "root-password" },
+      );
+      assert.equal(built.modules, 3);
+      assert.equal(path.basename(built.output), "calculator.sec");
+      const copiedPath = path.join(consumer, "secure", "calculator.sec");
+      fs.mkdirSync(path.dirname(copiedPath), { recursive: true });
+      fs.copyFileSync(built.output, copiedPath);
+      fs.rmSync(project, { recursive: true });
+
+      const calculator = createSecRuntime({
+        username: "alice",
+        password: "root-password",
+        trustedPublicKeyPem: keys.publicKeyPem,
+      }).import(copiedPath);
+      await calculator.ready();
+      assert.equal(calculator.calculate(2), 7);
+      assert.throws(() => calculator.unknown(), /SEC_OPERATION_NOT_FOUND/);
+
+      const restrictedCalculator = createSecRuntime({
+        username: "bob",
+        password: "root-password",
+        trustedPublicKeyPem: keys.publicKeyPem,
+      }).import(copiedPath);
+      await assert.rejects(
+        restrictedCalculator.calculate(2),
+        /SEC_PERMISSION_DENIED/,
+      );
     } finally {
       fs.rmSync(directory, { recursive: true, force: true });
     }
@@ -318,6 +412,96 @@ describe("SEC Node API", () => {
       assert.equal(
         await runtime.import(rootPath).getUrl(),
         pathToFileURL(path.join(directory, "calculator.js")).href,
+      );
+    } finally {
+      fs.rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("forwards publisher in compileSecCode and rejects prototype usernames before decrypt", async () => {
+    const keys = createSigningKeys();
+    const artifact = compileSecCode(source, sidecar, {
+      sourcePath: "safe.js",
+      ...keys,
+      password: "root-password",
+      publisher: "custom-publisher",
+    });
+    assert.equal(
+      inspectSecArtifact(parseSecArtifact(artifact)).signature.publisher,
+      "custom-publisher",
+    );
+    await assert.rejects(
+      runSecOperation(artifact, {
+        trustedPublicKeyPem: keys.publicKeyPem,
+        username: "toString",
+        password: "wrong-password",
+        operation: "double",
+      }),
+      /SEC_USER_NOT_FOUND/,
+    );
+  });
+
+  it("ignores invalid SEC_SIGNING_PUBLIC_KEY env when trustedPublicKeyPem is explicit", async () => {
+    const { artifact, publicPem } = createArtifact();
+    const previous = process.env.SEC_SIGNING_PUBLIC_KEY;
+    process.env.SEC_SIGNING_PUBLIC_KEY = "/nonexistent/sec-public.pem";
+    try {
+      const runtime = createSecRuntime({
+        username: "alice",
+        password: "root-password",
+        trustedPublicKeyPem: publicPem,
+      });
+      const directory = fs.mkdtempSync(path.join(os.tmpdir(), "sec-env-test-"));
+      try {
+        const artifactPath = path.join(directory, "safe.sec.bin");
+        fs.writeFileSync(artifactPath, artifact);
+        assert.equal(await runtime.import(artifactPath).double(5), 10);
+      } finally {
+        fs.rmSync(directory, { recursive: true, force: true });
+      }
+    } finally {
+      if (previous === undefined) delete process.env.SEC_SIGNING_PUBLIC_KEY;
+      else process.env.SEC_SIGNING_PUBLIC_KEY = previous;
+    }
+  });
+
+  it("rejects bundled modules missing the active user with SEC_USER_NOT_FOUND", async () => {
+    const directory = fs.mkdtempSync(
+      path.join(os.tmpdir(), "sec-bundle-user-"),
+    );
+    const src = path.join(directory, "src");
+    const keys = createSigningKeys();
+    fs.mkdirSync(src, { recursive: true });
+    fs.writeFileSync(
+      path.join(src, "entry.js"),
+      `import { helper } from "./dep.js"; export function run() { return helper(); }`,
+    );
+    fs.writeFileSync(
+      path.join(src, "entry.sec.js"),
+      `export default { version: "2.0", name: "entry", users: { alice: { permissions: ["run"] } } };`,
+    );
+    fs.writeFileSync(
+      path.join(src, "dep.js"),
+      `export function helper() { return 1; }`,
+    );
+    fs.writeFileSync(
+      path.join(src, "dep.sec.js"),
+      `export default { version: "2.0", name: "dep", users: { other: { permissions: ["helper"] } } };`,
+    );
+    try {
+      const built = buildSecBundle(
+        { source: { directory: "./src" }, output: { directory: "./secure" } },
+        "src/entry.js",
+        { root: directory, ...keys, password: "root-password" },
+      );
+      const runtime = createSecRuntime({
+        username: "alice",
+        password: "root-password",
+        trustedPublicKeyPem: keys.publicKeyPem,
+      });
+      await assert.rejects(
+        runtime.import(built.output).ready(),
+        /SEC_USER_NOT_FOUND/,
       );
     } finally {
       fs.rmSync(directory, { recursive: true, force: true });

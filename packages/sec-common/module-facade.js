@@ -15,9 +15,10 @@ export function createModuleFacadeSource(
   moduleInfo,
   permissions,
 ) {
+  const safePermissions = Array.isArray(permissions) ? permissions : [];
   const declarations = [
     `import * as __secActual from ${JSON.stringify(actualModuleUrl)};`,
-    `const __secPermissions = ${JSON.stringify(permissions)};`,
+    `const __secPermissions = ${JSON.stringify(safePermissions)};`,
     `const __secCheck = (name) => { if (!__secPermissions.includes("*") && !__secPermissions.includes(name)) throw new Error("SEC_PERMISSION_DENIED"); };`,
     `const __secWrap = (name, value) => typeof value !== "function" ? value : new Proxy(value, { apply(target, thisArg, args) { __secCheck(name); return Reflect.apply(target, thisArg, args); }, construct(target, args, newTarget) { __secCheck(name); return Reflect.construct(target, args, newTarget); } });`,
   ];

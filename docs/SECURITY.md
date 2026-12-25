@@ -58,7 +58,7 @@ SEC is not an isolation boundary. Node modules run in the current process with t
 
 ## Browser limitations
 
-Browser loading is an HTTPS `fetch()` of a `.sec.bin` artifact; standard browsers do not support `sec://` URLs. The browser needs Web Crypto, an out-of-band trusted public key, and the password at runtime. A browser user can inspect or bypass client-side checks, and any delivered password is available to that user. Browser execution is appropriate only for code/data that may be exposed to the client.
+Browser loading is an HTTPS `fetch()` of a `.sec.bin` artifact or `.sec` bundle; standard browsers do not support `sec://` URLs. The browser needs Web Crypto, an out-of-band trusted public key, and the password at runtime. A browser user can inspect or bypass client-side checks, and any delivered password is available to that user. Browser execution is appropriate only for code/data that may be exposed to the client.
 
 The standalone calculator demo deliberately uses `root` / `demo-password` and
 contains the credential check in its client code. It is an interactive
